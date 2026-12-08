@@ -177,17 +177,40 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 
 ## Ekrano nuotraukos
 
-Visa eiga skirtingomis paskyromis: pardavėjas paskelbia prekę, pirkėjas perka, pardavėjas paskiria kurjerį, kurjeris bando atlikti neleistiną veiksmą ir pažymi pristatymą, pirkėjas patvirtina gavimą, pardavėjas atsiima lėšas.
+Žemiau parodyta visa užsakymo eiga DApp sąsajoje, naudojant tris MetaMask paskyras (Pardavėjas, Pirkėjas, Kurjeris).
 
-![Paskelbta](images/1-listed.png)
-![MetaMask pirkimas](images/2.1-paid.png)
-![Apmokėta](images/2.2-paid.png)
-![Išsiųsta](images/3.2-shipped.png)
-![Neleistinas veiksmas](images/4-error.png)
-![Pristatyta](images/4.2-delivered.png)
-![Užbaigta](images/5.2-completed.png)
-![Atsiėmimas](images/6.1-withdraw.png)
-![Įvykiai](images/6.2-logs.png)
+**1. Prekė paskelbta.** Pardavėjas įdiegė sutartį, prekė laukia pirkėjo (būsena `Listed`).
+
+<img src="images/1-listed.png" width="600">
+
+**2. Pirkėjas apmoka prekę.** Pirkėjas paspaudžia „Pirkti“, 1 ETH užrakinamas sutartyje (būsena `Paid`).
+
+<img src="images/2.1-paid.png" width="600">
+<img src="images/2.2-paid.png" width="600">
+
+**3. Pardavėjas patvirtina ir paskiria kurjerį.** Įvedamas kurjerio adresas, prekė išsiunčiama (būsena `Shipped`).
+
+<img src="images/3.2-shipped.png" width="600">
+
+**4. Neleistinas veiksmas.** Kurjeris bando patvirtinti gavimą, bet sutartis tai atmeta, nes tai gali padaryti tik pirkėjas.
+
+<img src="images/4-error.png" width="600">
+
+**5. Kurjeris pažymi pristatymą.** Būsena pasikeičia į `Delivered`.
+
+<img src="images/4.2-delivered.png" width="600">
+
+**6. Pirkėjas patvirtina gavimą.** Užsakymas užbaigtas (būsena `Completed`), pinigai priskiriami pardavėjui.
+
+<img src="images/5.2-completed.png" width="600">
+
+**7. Pardavėjas atsiima lėšas.** Pardavėjas paspaudžia „Atsiimti lėšas“ ir gauna 1 ETH į savo piniginę.
+
+<img src="images/6.1-withdraw.png" width="600">
+
+**8. Įvykių istorija.** Visi sutarties įvykiai matomi istorijoje.
+
+<img src="images/6.2-logs.png" width="600">
 
 ## Testai
 
