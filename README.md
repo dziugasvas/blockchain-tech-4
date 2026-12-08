@@ -5,7 +5,8 @@ Blokų grandinių technologijų 4-oji užduotis. Solidity išmanioji sutartis, v
 ## Versijos
 
 - **v0.1** – modelio aprašymas, sekų diagrama, sutartis, diegimas vietiniame tinkle ir testai.
-- **v0.2** – DApp (interneto sąsaja) su MetaMask, paleidimo instrukcijos, ekranvaizdžiai.
+- **v0.2** – DApp (interneto sąsaja) su MetaMask, paleidimo instrukcijos, ekrano nuotraukos.
+- **v0.3** – DI atlikta sutarties ir DApp peržiūra, pirkėjo patvirtinimo terminas, `immutable` laukai, nauji testai ir palyginimas su v0.2.
 
 ## Problema
 
@@ -15,7 +16,7 @@ Pirkėjas ir pardavėjas vienas kitu nepasitiki: jei pirkėjas sumoka iš anksto
 
 | Dalyvis | Kas jis | Ką gali daryti |
 |---|---|---|
-| **Pardavėjas** | paskyra, įdiegusi sutartį | paskelbia prekę ir kainą (diegiant), patvirtina užsakymą ir paskiria kurjerį, atsiima apmokėjimą |
+| **Pardavėjas** | paskyra, įdiegusi sutartį | paskelbia prekę ir kainą (diegiant), patvirtina užsakymą ir paskiria kurjerį, užbaigia užsakymą pasibaigus pirkėjo terminui, atsiima apmokėjimą |
 | **Pirkėjas** | pirmas sumokėjęs adresas (ne pardavėjas) | perka, atšaukia (kol nepatvirtinta), patvirtina gavimą, atsiima grąžinimą |
 | **Kurjeris** | pardavėjo paskirtas adresas (ne pardavėjas ir ne pirkėjas) | pažymi, kad prekė pristatyta |
 
@@ -25,8 +26,9 @@ Kiti adresai būsenos keisti negali.
 
 ```
 Listed ──buy()──> Paid ──confirmOrder()──> Shipped ──markDelivered()──> Delivered ──confirmReceived()──> Completed
-                   │
-                   └──cancel()──> Cancelled
+                   │                                        │
+                   └──cancel()──> Cancelled                 └──completeAfterTimeout()──> Completed
+                                                               (pardavėjas, po 3 dienų)
 ```
 
 | Būsena | Reikšmė |
@@ -35,7 +37,7 @@ Listed ──buy()──> Paid ──confirmOrder()──> Shipped ──markDel
 | `Paid` | pirkėjas sumokėjo, pinigai sutartyje |
 | `Shipped` | pardavėjas patvirtino ir paskyrė kurjerį |
 | `Delivered` | kurjeris pažymėjo pristatymą |
-| `Completed` | pirkėjas patvirtino gavimą – **galutinė** |
+| `Completed` | pirkėjas patvirtino gavimą arba pardavėjas užbaigė po termino – **galutinė** |
 | `Cancelled` | pirkėjas atšaukė – **galutinė** |
 
 ## Pagrindiniai veiksmai
@@ -47,12 +49,13 @@ Listed ──buy()──> Paid ──confirmOrder()──> Shipped ──markDel
 | Patvirtinimas ir kurjerio paskyrimas | `confirmOrder(courier)` | pardavėjas | `Paid` → `Shipped` |
 | Pristatymas | `markDelivered()` | kurjeris | `Shipped` → `Delivered` |
 | Gavimo patvirtinimas | `confirmReceived()` | pirkėjas | `Delivered` → `Completed` |
+| Užbaigimas po termino | `completeAfterTimeout()` | pardavėjas, praėjus 3 dienoms po pristatymo | `Delivered` → `Completed` |
 | Atšaukimas | `cancel()` | pirkėjas | `Paid` → `Cancelled` |
 | Lėšų atsiėmimas | `withdraw()` | kam priklauso | būsena nekinta |
 
 ## Sekų diagrama
 
-<img width="2360" height="2496" alt="seka" src="https://github.com/user-attachments/assets/c1d82bc9-9595-4961-8785-7a44b2d19c9d" />
+<img width="600" alt="seka" src="https://github.com/user-attachments/assets/c1d82bc9-9595-4961-8785-7a44b2d19c9d" />
 
 1. Pardavėjas įdiegia sutartį su preke ir kaina – būsena `Listed`.
 2. Pirkėjas iškviečia `buy()` ir kartu siunčia lygiai kainą; pinigai lieka sutartyje.
@@ -67,6 +70,7 @@ Kiekviena funkcija tikrina **kas** ją kviečia (`msg.sender`) ir **ar veiksmas 
 - Pardavėjas negali pirkti savo prekės.
 - Kurjeris negali būti tuščias adresas, pardavėjas ar pirkėjas.
 - Atšaukti galima tik būsenoje `Paid` – po pardavėjo patvirtinimo nebegalima.
+- Pristatymo metu įsimenamas laikas (`deliveredAt = block.timestamp`). Pirkėjas turi `CONFIRM_PERIOD = 3 days` patvirtinti gavimą; po to pardavėjas gali užbaigti užsakymą pats (`completeAfterTimeout()`).
 - Kiekvienas veiksmas galimas tik vieną kartą, nes po jo būsena pasikeičia.
 
 ### Lėšų apskaita
@@ -75,11 +79,11 @@ Sutartis naudoja **atsiėmimo (pull) modelį**: kai pinigai kam nors priklauso, 
 
 - Kiekvienas gali atsiimti **tik savo** sumą.
 - `withdraw()` pirmiausia nunulina sumą ir tik tada perveda (checks-effects-interactions), todėl **tas pats mokėjimas negali būti išmokėtas du kartus**.
-- Pardavėjas gauna lėšas tik po `confirmReceived()`; iki tol jos lieka sutartyje.
+- Pardavėjas gauna lėšas tik po `confirmReceived()` arba `completeAfterTimeout()`; iki tol jos lieka sutartyje.
 
 ### Įvykiai
 
-`Purchased`, `OrderConfirmed`, `Delivered`, `Completed`, `Cancelled`, `Withdrawn` – kiekvienas svarbus būsenos ar lėšų pokytis užregistruojamas įvykiu.
+`Purchased`, `OrderConfirmed`, `Delivered`, `Completed`, `AutoCompleted`, `Cancelled`, `Withdrawn` – kiekvienas svarbus būsenos ar lėšų pokytis užregistruojamas įvykiu.
 
 ## Ką užtikrina sutartis ir kokios lieka prielaidos
 
@@ -89,7 +93,9 @@ Sutartis naudoja **atsiėmimo (pull) modelį**: kai pinigai kam nors priklauso, 
 - Sutartis **negali patikrinti fizinio pristatymo** – ji remiasi kurjerio ir pirkėjo patvirtinimais.
 - **Jei dalyvis neatlieka savo veiksmo**, procesas sustoja:
   - pardavėjas nepatvirtina – pirkėjas gali atšaukti ir atgauti pinigus;
-  - kurjeris nepažymi pristatymo arba pirkėjas nepatvirtina gavimo – pinigai lieka užrakinti sutartyje; terminų ir ginčų sprendimo šioje versijoje nėra.
+  - pirkėjas nepatvirtina gavimo – po 3 dienų pardavėjas užbaigia užsakymą pats (nuo v0.3);
+  - kurjeris nepažymi pristatymo – pinigai lieka užrakinti sutartyje; ginčų sprendimo (arbitro) nėra.
+- Terminas remiasi bloko laiku (`block.timestamp`), kurį bloko kūrėjas gali šiek tiek paslinkti (kelias sekundes) – 3 dienų terminui tai nereikšminga.
 - Viena prekė ir vienas užsakymas vienai sutarčiai.
 
 ## Paleidimas
@@ -135,7 +141,21 @@ Diegimo skriptas (`scripts/deploy.js`) po diegimo įrašo sutarties **adresą**,
 2. Importuokite tris paskyras: privatūs raktai matomi `npx hardhat node` išvestyje (Account #0, #1, #2). Tai vieši Hardhat testiniai raktai – juos naudoti galima **tik vietiniame tinkle**. Repozitorijoje jie nesaugomi.
 3. Sąsajoje paspauskite **Prisijungti su MetaMask** / **Keisti paskyras** ir pažymėkite visas tris paskyras. Perjungus paskyrą MetaMask'e, sąsaja atsinaujina pati.
 
-Jei paleidus tinklą iš naujo MetaMask rodo *nonce* klaidą: **Settings → Advanced → Clear activity tab data**.
+Jei paleidus tinklą iš naujo MetaMask rodo *nonce* klaidą: **Settings → Developer tools → Delete activity and nonce data** (senesnėse versijose **Settings → Advanced → Clear activity tab data**).
+
+### 5. Laiko prasukimas (termino demonstracijai)
+
+Kad nereikėtų laukti 3 dienų, vietiniame tinkle laiką galima pasukti į priekį:
+
+```bash
+npx hardhat console --network localhost
+```
+```js
+await network.provider.send("evm_increaseTime", [3 * 24 * 60 * 60])
+await network.provider.send("evm_mine")
+```
+
+Pirma komanda pasuka laikrodį 3 dienas į priekį, antra iškasa naują bloką su nauju laiku.
 
 ## DApp (sąsaja)
 
@@ -160,8 +180,9 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 | Atšaukti užsakymą | pirkėjas | `cancel()` |
 | Pažymėti pristatymą | kurjeris | `markDelivered()` |
 | Patvirtinti gavimą | pirkėjas | `confirmReceived()` |
+| Užbaigti po termino | pardavėjas | `completeAfterTimeout()` |
 | Atsiimti lėšas | kam priklauso | `withdraw()` |
-| (rodomi duomenys) | – | `itemName()`, `price()`, `state()`, `seller()`, `buyer()`, `courier()`, `pendingWithdrawals(adresas)` |
+| (rodomi duomenys) | – | `itemName()`, `price()`, `state()`, `seller()`, `buyer()`, `courier()`, `pendingWithdrawals(adresas)`, `deliveredAt()`, `CONFIRM_PERIOD()` |
 
 ### Klaidų apdorojimas
 
@@ -212,9 +233,23 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 
 <img src="images/6.2-logs.png" width="600">
 
+### v0.3: pirkėjo patvirtinimo terminas
+
+**9. Per anksti.** Po pristatymo pardavėjas mato, kada baigsis pirkėjo terminas. Bandant užbaigti anksčiau, sutartis atmeta veiksmą.
+
+<img src="images/7.2-timeout-completed.png" width="600">
+
+**10. Terminas praėjo.** Laikas pasuktas 3 dienas į priekį (`evm_increaseTime`) – mygtukas „Užbaigti po termino“ tampa leidžiamas pardavėjui.
+
+<img src="images/7-4.timeout-completed.png" width="600">
+
+**11. Užbaigta po termino.** Pardavėjas užbaigė užsakymą be pirkėjo patvirtinimo (būsena `Completed`, įvykis `AutoCompleted`) ir atsiėmė lėšas.
+
+<img src="images/9.done.png" width="600">
+
 ## Testai
 
-`npx hardhat test` – 20 testų, visi praeina.
+`npx hardhat test` – 26 testai, visi praeina.
 
 | Grupė | Ką tikrina |
 |---|---|
@@ -224,6 +259,72 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 | Netinkami duomenys | neteisinga suma, netinkamas kurjerio adresas |
 | Tvarka ir pakartojimai | negalima pirkti du kartus, praleisti žingsnių ar atsiimti du kartus |
 | Atšaukimas | grąžinimas, atšaukti po patvirtinimo negalima, grąžinama tik kartą |
+| Pirkėjo patvirtinimo terminas (v0.3) | įsimenamas pristatymo laikas, po termino pardavėjas užbaigia ir atsiima, prieš terminą – negalima, tik pardavėjas, tik po pristatymo, pinigai nepriskiriami du kartus |
+
+Laikas testuose pasukamas su `time.increase()` iš `hardhat-network-helpers`, todėl 3 dienų laukti nereikia.
+
+### Rankinis patikrinimas (MetaMask, Firefox)
+
+- Visa eiga trimis paskyromis: pirkimas → patvirtinimas → pristatymas → gavimas → lėšų atsiėmimas.
+- Paskyros keitimas: perjungus paskyrą, atsinaujina rolė ir leidžiami veiksmai.
+- Transakcijos atmetimas MetaMask lange: rodoma „Transakcija atmesta MetaMask lange“, būsena nesikeičia.
+- Neleistinas veiksmas (kurjeris tvirtina gavimą): sutartis atmeta su žinute.
+- Netinkamas tinklas: rodoma raudona juosta ir „Perjungti tinklą“.
+- Pirkėjo terminas (v0.3): per anksti – atmesta; po `evm_increaseTime` – užbaigta.
+
+## v0.3: DI peržiūra
+
+Paprašiau DI asistento (Claude) peržiūrėti v0.2 sutartį, testus ir sąsają ir pasiūlyti patobulinimų. Kiekvieną pasiūlymą įvertinau pats.
+
+| # | Pasiūlymas | Problema | Sprendimas | Kodėl |
+|---|---|---|---|---|
+| 1 | Terminas pirkėjui: jei per 3 dienas po pristatymo nepatvirtina gavimo, pardavėjas užbaigia pats | pirkėjas gali niekada nepatvirtinti, ir pardavėjo pinigai užstringa amžinai | ✅ priimta | rimta spraga – pinigai galėjo likti užrakinti visam laikui |
+| 2 | `seller` ir `price` padaryti `immutable` | šie laukai po diegimo niekad nesikeičia | ✅ priimta | kalba pati garantuoja, kad jų niekas nepakeis, ir skaitymas pigesnis (gas) |
+| 3 | Terminas kurjeriui (nepristačius – grąžinti pinigus pirkėjui) | kurjeris gali „dingti“ | ❌ atmesta | prekė jau išsiųsta – grąžinus pinigus nukentėtų pardavėjas; reikėtų arbitro, tai už užduoties ribų |
+| 4 | `require` žinutes pakeisti custom errors | custom errors pigesni | ❌ atmesta | dabartinės žinutės aiškios ir rodomos sąsajoje; skirtumas vietiniame tinkle nereikšmingas |
+| 5 | Mokėjimas kurjeriui iš kainos | kurjeris nieko neuždirba | ❌ atmesta | keistų verslo modelį ir mokėjimų logiką |
+| 6 | Kelios prekės / užsakymai vienoje sutartyje | viena sutartis – viena prekė | ❌ atmesta | smarkiai padidintų sudėtingumą; užduočiai pakanka vieno proceso |
+| 7 | Sąsają atnaujinti pagal įvykius, ne kas 4 s | `setInterval` kas 4 s klausia sutarties | ❌ atmesta | vietiniame tinkle veikia patikimai, pakeitimas naudos neduotų |
+
+Peržiūroje taip pat patikrinta, kad `withdraw()` laikosi checks-effects-interactions tvarkos (suma nunulinama prieš pervedimą), todėl pakartotinio įėjimo (reentrancy) ataka neįmanoma – keisti nereikėjo.
+
+Tobulinimo kryptys: **sutarties logika** (pirkėjo terminas), **kodo kokybė / gas** (`immutable`), **sąsaja** (naujas veiksmas ir termino rodymas). DI įrankis ir užklausos nurodyti skiltyje „DI naudojimas“.
+
+### Pasiūlymų patikra
+
+- **Terminas (1):** 6 nauji testai su `time.increase()` patikrina, kad prieš terminą užbaigti negalima, po termino gali tik pardavėjas, tik po pristatymo ir pinigai nepriskiriami du kartus. Rankiniu būdu atkurta DApp sąsajoje su `evm_increaseTime` (ekrano nuotraukos 9–11).
+- **`immutable` (2):** patikrinta gas matavimu (lentelė žemiau) – veiksmai, skaitantys `seller` ar `price`, atpigo.
+
+### Palyginimas v0.2 → v0.3
+
+Tos pačios pradinės sąlygos: Hardhat vietinis tinklas, `Shop("Knyga", 1 ETH)`, paskyros #0 pardavėjas, #1 pirkėjas, #2 kurjeris.
+
+**Tie patys testai:** visi 20 v0.2 testų nepakeisti ir praeina su v0.3 sutartimi; v0.3 prideda 6 naujus (iš viso 26).
+
+| | v0.2 | v0.3 |
+|---|---|---|
+| Pirkėjas nepatvirtina gavimo | pinigai užstringa sutartyje | po 3 dienų pardavėjas užbaigia pats (`completeAfterTimeout()`) |
+| Pristatymo laikas | nesaugomas | `deliveredAt` |
+| `seller`, `price` | paprasti kintamieji | `immutable` |
+| Įvykiai | 6 | 7 (+ `AutoCompleted`) |
+| Testai | 20 | 26 (20 senų + 6 nauji) |
+| Sąsaja | 6 veiksmų mygtukai | + „Užbaigti po termino“ ir termino pabaigos data |
+
+**Gas (`gasUsed`, ta pati sėkminga eiga):**
+
+| Veiksmas | v0.2 | v0.3 | Skirtumas |
+|---|---|---|---|
+| Diegimas | 1 608 658 | 1 836 811 | +228 153 |
+| `buy()` | 71 632 | 67 399 | −4 233 |
+| `confirmOrder()` | 55 101 | 52 810 | −2 291 |
+| `markDelivered()` | 29 925 | 51 972 | +22 047 |
+| `confirmReceived()` | 57 014 | 52 741 | −4 273 |
+| `withdraw()` | 30 344 | 30 367 | +23 |
+
+**Išvada:**
+- **Pagerėjo:** pašalinta spraga, kai pardavėjo pinigai galėjo užstrigti amžinai; `buy`, `confirmOrder`, `confirmReceived` pigesni, nes `seller` ir `price` skaitomi iš kodo, o ne iš saugyklos.
+- **Nepasikeitė:** visa v0.2 eiga, teisės ir lėšų apskaita – seni testai praeina be pakeitimų.
+- **Pablogėjo (sąmoningai):** `markDelivered()` brangesnis ~22 000 gas, nes įrašo naują reikšmę `deliveredAt` į saugyklą; diegimas brangesnis dėl didesnio kodo. Tai kaina už termino funkciją.
 
 ## Įrankiai
 
@@ -234,12 +335,14 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 
 ## DI naudojimas
 
-Kuriant naudotas DI asistentas (Claude, Anthropic): darbo aplinkos paruošimui (Hardhat diegimas, 
-vietinio tinklo konfigūracija, MetaMask), sutarties, README dokumentacijai, diegimo skripto ir sąsajos kodo rašymo pagalbai.
+Kuriant naudotas DI asistentas (Claude Opus 5.5, Anthropic): darbo aplinkos paruošimui (Hardhat diegimas, vietinio tinklo konfigūracija, MetaMask), sutarties, README dokumentacijai, diegimo skripto ir sąsajos kodo rašymo pagalbai. v0.3 patobulinimų pasiūlymai gauti iš DI peržiūros.
+
+### v0.3 peržiūros užklausos (glaustai)
+
+1. „Peržiūrėk `Shop.sol`, `app.js` ir testus pagal užduoties reikalavimus ir pasiūlyk patobulinimų (sutarties logika, teisės, testai, sąsajos klaidų apdorojimas).“ → gauti 7 pasiūlymai (lentelė skiltyje „v0.3: DI peržiūra“).
+2. „Paaiškink, ką reiškia `immutable` ir kodėl jis tinka ne visiems laukams.“
+3. „Įgyvendink 1 ir 2 pasiūlymus, parašyk testus terminui ir pridėk mygtuką sąsajoje.“
 
 ## Šaltiniai
 
 - Hardhat, Solidity, ethers.js ir MetaMask dokumentacija.
-
-
-
