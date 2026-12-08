@@ -109,7 +109,7 @@ async function switchNetwork() {
 
 async function refresh() {
   if (!contract) return;
-  const [itemName, price, state, seller, buyer, courier, pending, balance] = await Promise.all([
+    const [itemName, price, state, seller, buyer, courier, pending, balance, deliveredAt, period, block] = await Promise.all([
     contract.itemName(),
     contract.price(),
     contract.state(),
@@ -118,8 +118,13 @@ async function refresh() {
     contract.courier(),
     contract.pendingWithdrawals(account),
     provider.getBalance(info.address),
+    contract.deliveredAt(),
+    contract.CONFIRM_PERIOD(),
+    provider.getBlock("latest"),
   ]);
   const s = Number(state);
+  const deadline = Number(deliveredAt + period);
+  const timeoutPassed = s === 3 && block.timestamp >= deadline;
 
   $("itemName").textContent = itemName;
   $("price").textContent = ethers.formatEther(price) + " ETH";
@@ -150,6 +155,7 @@ async function refresh() {
     cancel: s === 1 && same(account, buyer),
     markDelivered: s === 2 && same(account, courier),
     confirmReceived: s === 3 && same(account, buyer),
+    completeAfterTimeout: timeoutPassed && same(account, seller),
     withdraw: pending > 0n,
   };
   document.querySelectorAll(".action").forEach((el) => {
@@ -157,6 +163,12 @@ async function refresh() {
     el.classList.toggle("allowed", ok);
     el.querySelector(".hint").textContent = ok ? "✓ galima dabar" : "dabar neleidžiama šiai paskyrai";
   });
+
+    if (s === 3 && !timeoutPassed) {
+    const until = new Date(deadline * 1000).toLocaleString("lt-LT");
+    document.querySelector('[data-action="completeAfterTimeout"] .hint').textContent =
+      "pirkėjo terminas baigsis " + until;
+  }
 
   await loadEvents();
 }
@@ -219,6 +231,7 @@ $("confirmBtn").onclick = () => {
 $("cancelBtn").onclick = () => send("Atšaukimas", () => contract.cancel());
 $("deliverBtn").onclick = () => send("Pristatymas", () => contract.markDelivered());
 $("receivedBtn").onclick = () => send("Gavimo patvirtinimas", () => contract.confirmReceived());
+$("timeoutBtn").onclick = () => send("Užbaigimas po termino", () => contract.completeAfterTimeout());
 $("withdrawBtn").onclick = () => send("Lėšų atsiėmimas", () => contract.withdraw());
 
 if (window.ethereum) {
