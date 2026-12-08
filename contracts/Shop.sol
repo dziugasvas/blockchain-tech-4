@@ -15,6 +15,9 @@ contract Shop {
     mapping(address => uint256) public pendingWithdrawals;
 
     event Purchased(address indexed buyer, uint256 amount);
+    event OrderConfirmed(address indexed courier);
+    event Delivered(address indexed courier);
+    event Completed(address indexed buyer, uint256 amount);
     event Cancelled(address indexed buyer, uint256 refund);
     event Withdrawn(address indexed account, uint256 amount);
 
@@ -34,6 +37,34 @@ contract Shop {
         buyer = msg.sender;
         state = State.Paid;
         emit Purchased(msg.sender, msg.value);
+    }
+
+    function confirmOrder(address _courier) external {
+        require(msg.sender == seller, "Tik pardavejas gali patvirtinti");
+        require(state == State.Paid, "Uzsakymas nelaukia patvirtinimo");
+        require(_courier != address(0), "Netinkamas kurjerio adresas");
+        require(_courier != seller && _courier != buyer, "Kurjeris turi buti kitas asmuo");
+
+        courier = _courier;
+        state = State.Shipped;
+        emit OrderConfirmed(_courier);
+    }
+
+    function markDelivered() external {
+        require(msg.sender == courier, "Tik kurjeris gali pazymeti pristatyma");
+        require(state == State.Shipped, "Uzsakymas dar neissiustas");
+
+        state = State.Delivered;
+        emit Delivered(msg.sender);
+    }
+
+    function confirmReceived() external {
+        require(msg.sender == buyer, "Tik pirkejas gali patvirtinti gavima");
+        require(state == State.Delivered, "Preke dar nepristatyta");
+
+        state = State.Completed;
+        pendingWithdrawals[seller] += price;
+        emit Completed(msg.sender, price);
     }
 
     function cancel() external {
