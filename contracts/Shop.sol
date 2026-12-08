@@ -4,13 +4,16 @@ pragma solidity ^0.8.28;
 contract Shop {
     enum State { Listed, Paid, Shipped, Delivered, Completed, Cancelled }
 
-    address public seller;
+    address public immutable seller;
     address public buyer;
     address public courier;
 
     string public itemName;
-    uint256 public price;
+    uint256 public immutable price;
     State public state;
+
+    uint256 public constant CONFIRM_PERIOD = 3 days;
+    uint256 public deliveredAt;
 
     mapping(address => uint256) public pendingWithdrawals;
 
@@ -18,6 +21,7 @@ contract Shop {
     event OrderConfirmed(address indexed courier);
     event Delivered(address indexed courier);
     event Completed(address indexed buyer, uint256 amount);
+    event AutoCompleted(address indexed seller, uint256 amount);
     event Cancelled(address indexed buyer, uint256 refund);
     event Withdrawn(address indexed account, uint256 amount);
 
@@ -55,6 +59,7 @@ contract Shop {
         require(state == State.Shipped, "Uzsakymas dar neissiustas");
 
         state = State.Delivered;
+        deliveredAt = block.timestamp;
         emit Delivered(msg.sender);
     }
 
@@ -65,6 +70,16 @@ contract Shop {
         state = State.Completed;
         pendingWithdrawals[seller] += price;
         emit Completed(msg.sender, price);
+    }
+
+    function completeAfterTimeout() external {
+        require(msg.sender == seller, "Tik pardavejas gali uzbaigti po termino");
+        require(state == State.Delivered, "Preke dar nepristatyta");
+        require(block.timestamp >= deliveredAt + CONFIRM_PERIOD, "Pirkejo patvirtinimo terminas dar nesibaige");
+
+        state = State.Completed;
+        pendingWithdrawals[seller] += price;
+        emit AutoCompleted(msg.sender, price);
     }
 
     function cancel() external {
