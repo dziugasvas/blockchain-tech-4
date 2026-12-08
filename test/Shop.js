@@ -1,6 +1,6 @@
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
-const { loadFixture } = require("@nomicfoundation/hardhat-toolbox/network-helpers");
+const { loadFixture, time } = require("@nomicfoundation/hardhat-toolbox/network-helpers");
 
 describe("Shop", function () {
   const PRICE = ethers.parseEther("1");
@@ -198,6 +198,58 @@ describe("Shop", function () {
       await shop.connect(buyer).withdraw();
       await expect(shop.connect(buyer).withdraw()).to.be.revertedWith("Nera lesu atsiimti");
       expect(await shop.pendingWithdrawals(seller.address)).to.equal(0);
+    });
+  });
+
+    describe("Pirkejo patvirtinimo terminas", function () {
+    const PERIOD = 3 * 24 * 60 * 60;
+
+    it("pristatymo metu isimenamas laikas", async function () {
+      const { shop } = await loadFixture(deliveredFixture);
+      expect(await shop.deliveredAt()).to.equal(await time.latest());
+    });
+
+    it("po termino pardavejas pats uzbaigia ir atsiima pinigus", async function () {
+      const { shop, seller } = await loadFixture(deliveredFixture);
+      await time.increase(PERIOD);
+      await expect(shop.connect(seller).completeAfterTimeout())
+        .to.emit(shop, "AutoCompleted").withArgs(seller.address, PRICE);
+      expect(await shop.state()).to.equal(4);
+      await expect(shop.connect(seller).withdraw())
+        .to.changeEtherBalances([seller, shop], [PRICE, -PRICE]);
+    });
+
+    it("pries termina uzbaigti negalima", async function () {
+      const { shop, seller } = await loadFixture(deliveredFixture);
+      await time.increase(PERIOD - 10);
+      await expect(shop.connect(seller).completeAfterTimeout())
+        .to.be.revertedWith("Pirkejo patvirtinimo terminas dar nesibaige");
+      expect(await shop.state()).to.equal(3);
+    });
+
+    it("tik pardavejas gali uzbaigti po termino", async function () {
+      const { shop, buyer, courier, stranger } = await loadFixture(deliveredFixture);
+      await time.increase(PERIOD);
+      for (const who of [buyer, courier, stranger]) {
+        await expect(shop.connect(who).completeAfterTimeout())
+          .to.be.revertedWith("Tik pardavejas gali uzbaigti po termino");
+      }
+    });
+
+    it("negalima uzbaigti, jei preke dar nepristatyta", async function () {
+      const { shop, seller } = await loadFixture(shippedFixture);
+      await time.increase(PERIOD);
+      await expect(shop.connect(seller).completeAfterTimeout())
+        .to.be.revertedWith("Preke dar nepristatyta");
+    });
+
+    it("jei pirkejas jau patvirtino, pinigai nepriskiriami antra karta", async function () {
+      const { shop, seller, buyer } = await loadFixture(deliveredFixture);
+      await shop.connect(buyer).confirmReceived();
+      await time.increase(PERIOD);
+      await expect(shop.connect(seller).completeAfterTimeout())
+        .to.be.revertedWith("Preke dar nepristatyta");
+      expect(await shop.pendingWithdrawals(seller.address)).to.equal(PRICE);
     });
   });
 });
