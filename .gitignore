@@ -4,5 +4,4 @@ cache/
 typechain-types/
 coverage/
 .DS_Store
-.vscode/
-frontend/
+frontend/contract.json

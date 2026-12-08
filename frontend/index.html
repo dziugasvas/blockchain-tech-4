@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="lt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shop DApp</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Shop DApp</h1>
+    <div class="wallet">
+      <span id="network" class="muted">Tinklas: –</span>
+      <span id="account" class="muted">Paskyra: neprisijungta</span>
+      <span id="role" class="chip"></span>
+      <button id="connectBtn">Prisijungti su MetaMask</button>
+    </div>
+  </header>
+
+  <div id="networkWarning" class="banner error hidden">
+    Neteisingas tinklas. Reikia Hardhat Local (chainId 31337).
+    <button id="switchBtn">Perjungti tinklą</button>
+  </div>
+
+  <main>
+    <section class="card">
+      <h2>Prekė</h2>
+      <div class="item">
+        <div><span class="muted">Pavadinimas</span><strong id="itemName">–</strong></div>
+        <div><span class="muted">Kaina</span><strong id="price">–</strong></div>
+        <div><span class="muted">Sutartyje laikoma</span><strong id="balance">–</strong></div>
+      </div>
+      <ol id="steps" class="steps">
+        <li data-state="0">Paskelbta</li>
+        <li data-state="1">Apmokėta</li>
+        <li data-state="2">Išsiųsta</li>
+        <li data-state="3">Pristatyta</li>
+        <li data-state="4">Užbaigta</li>
+      </ol>
+      <p>Būsena: <span id="state" class="badge">–</span></p>
+    </section>
+
+    <section class="card">
+      <h2>Dalyviai</h2>
+      <table class="people">
+        <tr><td><span class="chip seller">Pardavėjas</span></td><td id="seller" class="addr">–</td></tr>
+        <tr><td><span class="chip buyer">Pirkėjas</span></td><td id="buyer" class="addr">–</td></tr>
+        <tr><td><span class="chip courier">Kurjeris</span></td><td id="courier" class="addr">–</td></tr>
+      </table>
+      <p>Mano lėšos atsiėmimui: <strong id="pending">–</strong></p>
+    </section>
+
+    <section class="card wide">
+      <h2>Veiksmai</h2>
+      <p class="muted small">Mygtukai nepaslėpti: žalia žymė rodo, kas leidžiama dabartinei paskyrai, bet neleistiną veiksmą vis tiek galima išbandyti – jį atmes pati sutartis.</p>
+      <div class="actions">
+        <div class="action" data-action="buy">
+          <button id="buyBtn">Pirkti</button><span class="hint"></span>
+        </div>
+        <div class="action" data-action="confirmOrder">
+          <input id="courierInput" placeholder="Kurjerio adresas 0x...">
+          <button id="confirmBtn">Patvirtinti ir paskirti kurjerį</button><span class="hint"></span>
+        </div>
+        <div class="action" data-action="cancel">
+          <button id="cancelBtn">Atšaukti užsakymą</button><span class="hint"></span>
+        </div>
+        <div class="action" data-action="markDelivered">
+          <button id="deliverBtn">Pažymėti pristatymą</button><span class="hint"></span>
+        </div>
+        <div class="action" data-action="confirmReceived">
+          <button id="receivedBtn">Patvirtinti gavimą</button><span class="hint"></span>
+        </div>
+        <div class="action" data-action="withdraw">
+          <button id="withdrawBtn">Atsiimti lėšas</button><span class="hint"></span>
+        </div>
+      </div>
+      <div id="status" class="status hidden"></div>
+    </section>
+
+    <section class="card wide">
+      <h2>Įvykių istorija</h2>
+      <ul id="events" class="events"><li class="muted">Įvykių dar nėra</li></ul>
+    </section>
+  </main>
+
+  <script src="../node_modules/ethers/dist/ethers.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
