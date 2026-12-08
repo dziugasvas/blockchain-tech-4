@@ -5,8 +5,7 @@ Blokų grandinių technologijų 4-oji užduotis. Solidity išmanioji sutartis, v
 ## Versijos
 
 - **v0.1** – modelio aprašymas, sekų diagrama, sutartis, diegimas vietiniame tinkle ir testai.
-- **v0.2** – DApp su MetaMask, paleidimo instrukcijos.
-- **v0.3** – DI peržiūra ir palyginimas su v0.2.
+- **v0.2** – DApp (interneto sąsaja) su MetaMask, paleidimo instrukcijos, ekranvaizdžiai.
 
 ## Problema
 
@@ -95,7 +94,9 @@ Sutartis naudoja **atsiėmimo (pull) modelį**: kai pinigai kam nors priklauso, 
 
 ## Paleidimas
 
-Reikia Node.js (testuota v26.14.0).
+Reikia: Node.js (testuota v26.14.0), Python 3 (paprastam vietiniam serveriui), naršyklė su **MetaMask** plėtiniu (testuota Firefox).
+
+### 1. Įdiegimas, kompiliavimas ir testai
 
 ```bash
 npm install
@@ -103,20 +104,90 @@ npx hardhat compile
 npx hardhat test
 ```
 
-Vietinis tinklas ir diegimas (du terminalai):
+### 2. Vietinis tinklas ir sutarties diegimas
+
+Reikės trijų terminalų projekto šakniniame aplanke:
 
 ```bash
-# 1 terminalas
+# 1 terminalas – vietinis Ethereum tinklas (turi veikti visą laiką)
 npx hardhat node
 
-# 2 terminalas
+# 2 terminalas – sutarties diegimas (kaskart po tinklo paleidimo)
 npx hardhat run scripts/deploy.js --network localhost
+
+# 3 terminalas – sąsajos serveris
+python3 -m http.server 8080
 ```
+
+Sąsaja: **http://localhost:8080/frontend/**
 
 - RPC adresas: `http://127.0.0.1:8545`
 - Chain ID: `31337`
 - Paskyros: Hardhat testinės paskyros – **#0 pardavėjas** (diegia sutartį), **#1 pirkėjas**, **#2 kurjeris**.
-- Diegimo skriptas įrašo sutarties adresą ir ABI į `frontend/contract.json`.
+
+### 3. Kaip sąsaja gauna sutarties adresą ir ABI
+
+Diegimo skriptas (`scripts/deploy.js`) po diegimo įrašo sutarties **adresą**, **chain ID** ir **ABI** į `frontend/contract.json`. Sąsaja šį failą nuskaito paleidimo metu, todėl adreso ranka keisti nereikia. Failas generuojamas, todėl jis nekeliamas į repozitoriją (`.gitignore`). Iš naujo paleidus `deploy.js`, sukuriama nauja sutartis pradine būsena – užtenka perkrauti puslapį.
+
+### 4. MetaMask nustatymas
+
+1. Pridėkite tinklą **Hardhat Local** (RPC `http://127.0.0.1:8545`, Chain ID `31337`, simbolis `ETH`). Paprasčiausia – sąsajoje paspausti **Perjungti tinklą**, ir MetaMask pasiūlys jį pridėti.
+2. Importuokite tris paskyras: privatūs raktai matomi `npx hardhat node` išvestyje (Account #0, #1, #2). Tai vieši Hardhat testiniai raktai – juos naudoti galima **tik vietiniame tinkle**. Repozitorijoje jie nesaugomi.
+3. Sąsajoje paspauskite **Prisijungti su MetaMask** / **Keisti paskyras** ir pažymėkite visas tris paskyras. Perjungus paskyrą MetaMask'e, sąsaja atsinaujina pati.
+
+Jei paleidus tinklą iš naujo MetaMask rodo *nonce* klaidą: **Settings → Advanced → Clear activity tab data**.
+
+## DApp (sąsaja)
+
+Failai: `frontend/index.html` (struktūra), `frontend/style.css` (išvaizda), `frontend/app.js` (logika, ethers.js v6).
+
+Sąsaja rodo:
+- prijungtą **paskyrą**, **tinklą** (chain ID) ir paskyros **rolę** (pardavėjas, pirkėjas, kurjeris arba be rolės);
+- **prekę**, **kainą**, kiek ETH laikoma sutartyje, **būseną** ir būsenų juostą;
+- **dalyvių** adresus ir paskyros lėšas, laukiančias atsiėmimo;
+- **veiksmų mygtukus** – leidžiami dabartinei paskyrai pažymimi žaliai;
+- **transakcijos būseną**: laukiama patvirtinimo MetaMask → išsiųsta → įvykdyta, arba klaida su priežastimi;
+- **įvykių istoriją** iš sutarties įvykių.
+
+Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną veiksmą atmeta **pati sutartis**, o ne sąsaja.
+
+### GUI veiksmai ir sutarties funkcijos
+
+| Mygtukas | Kas spaudžia | Sutarties funkcija |
+|---|---|---|
+| Pirkti | pirkėjas | `buy()` + `price` wei |
+| Patvirtinti ir paskirti kurjerį | pardavėjas | `confirmOrder(courier)` |
+| Atšaukti užsakymą | pirkėjas | `cancel()` |
+| Pažymėti pristatymą | kurjeris | `markDelivered()` |
+| Patvirtinti gavimą | pirkėjas | `confirmReceived()` |
+| Atsiimti lėšas | kam priklauso | `withdraw()` |
+| (rodomi duomenys) | – | `itemName()`, `price()`, `state()`, `seller()`, `buyer()`, `courier()`, `pendingWithdrawals(adresas)` |
+
+### Klaidų apdorojimas
+
+| Situacija | Ką rodo sąsaja |
+|---|---|
+| MetaMask neįdiegtas | pranešimas įdiegti MetaMask |
+| Neteisingas tinklas | raudona juosta ir mygtukas **Perjungti tinklą** |
+| Sutartis nerasta tinkle | pranešimas paleisti `deploy.js` |
+| Transakcija atmesta MetaMask lange | „Transakcija atmesta MetaMask lange“ |
+| Sutartis atmetė veiksmą | „Sutartis atmetė: …“ su `require` žinute |
+| Neteisingas kurjerio adresas | tikrinama prieš siunčiant (`ethers.isAddress`) |
+| Nepakanka ETH | „Nepakanka ETH paskyroje“ |
+
+## Ekrano nuotraukos
+
+Visa eiga skirtingomis paskyromis: pardavėjas paskelbia prekę, pirkėjas perka, pardavėjas paskiria kurjerį, kurjeris bando atlikti neleistiną veiksmą ir pažymi pristatymą, pirkėjas patvirtina gavimą, pardavėjas atsiima lėšas.
+
+![Paskelbta](images/1-listed.png)
+![MetaMask pirkimas](images/2.1-paid.png)
+![Apmokėta](images/2.2-paid.png)
+![Išsiųsta](images/3.2-shipped.png)
+![Neleistinas veiksmas](images/4-error.png)
+![Pristatyta](images/4.2-delivered.png)
+![Užbaigta](images/5.2-completed.png)
+![Atsiėmimas](images/6.1-withdraw.png)
+![Įvykiai](images/6.2-logs.png)
 
 ## Testai
 
@@ -134,8 +205,18 @@ npx hardhat run scripts/deploy.js --network localhost
 ## Įrankiai
 
 - Solidity 0.8.28
-- Hardhat 2.30.0, @nomicfoundation/hardhat-toolbox 6.1.2 (ethers v6, Chai, Mocha)
+- Hardhat 2.30.0, @nomicfoundation/hardhat-toolbox 6.1.2 (Chai, Mocha)
+- ethers.js 6.17.0 (testai ir sąsaja)
+- MetaMask (naršyklės piniginė)
 
 ## DI naudojimas
 
-Kuriant naudotas DI asistentas (Claude, Anthropic): projekto struktūrai, sutarties, testų ir diegimo skripto kodui bei šiam README. Kodą paleidau, patikrinau ir galiu paaiškinti.
+Kuriant naudotas DI asistentas (Claude, Anthropic): darbo aplinkos paruošimui (Hardhat diegimas, 
+vietinio tinklo konfigūracija, MetaMask), sutarties, README dokumentacijai, diegimo skripto ir sąsajos kodo rašymo pagalbai.
+
+## Šaltiniai
+
+- Hardhat, Solidity, ethers.js ir MetaMask dokumentacija.
+
+
+
