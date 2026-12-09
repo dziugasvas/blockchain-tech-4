@@ -17,13 +17,20 @@
     </div>
   </header>
 
+  <nav class="nav" aria-label="Puslapio skyriai">
+    <a href="#preke">Prekė</a>
+    <a href="#dalyviai">Dalyviai</a>
+    <a href="#veiksmai">Veiksmai</a>
+    <a href="#istorija">Istorija</a>
+  </nav>
+
   <div id="networkWarning" class="banner error hidden">
     Neteisingas tinklas. Reikia Hardhat Local (chainId 31337).
     <button id="switchBtn">Perjungti tinklą</button>
   </div>
 
   <main>
-    <section class="card">
+    <section class="card" id="preke">
       <h2>Prekė</h2>
       <div class="item">
         <div><span class="muted">Pavadinimas</span><strong id="itemName">–</strong></div>
@@ -40,17 +47,18 @@
       <p>Būsena: <span id="state" class="badge">–</span></p>
     </section>
 
-    <section class="card">
+    <section class="card" id="dalyviai">
       <h2>Dalyviai</h2>
       <table class="people">
         <tr><td><span class="chip seller">Pardavėjas</span></td><td id="seller" class="addr">–</td></tr>
         <tr><td><span class="chip buyer">Pirkėjas</span></td><td id="buyer" class="addr">–</td></tr>
         <tr><td><span class="chip courier">Kurjeris</span></td><td id="courier" class="addr">–</td></tr>
+        <tr><td><span class="chip arbiter">Arbitras</span></td><td id="arbiter" class="addr">–</td></tr>
       </table>
       <p>Mano lėšos atsiėmimui: <strong id="pending">–</strong></p>
     </section>
 
-    <section class="card wide">
+    <section class="card wide" id="veiksmai">
       <h2>Veiksmai</h2>
       <p class="muted small">Mygtukai nepaslėpti: žalia žymė rodo, kas leidžiama dabartinei paskyrai, bet neleistiną veiksmą vis tiek galima išbandyti – jį atmes pati sutartis.</p>
       <div class="actions">
@@ -58,7 +66,8 @@
           <button id="buyBtn">Pirkti</button><span class="hint"></span>
         </div>
         <div class="action" data-action="confirmOrder">
-          <input id="courierInput" placeholder="Kurjerio adresas 0x...">
+          <label for="courierInput" class="sr-only">Kurjerio adresas</label>
+          <input id="courierInput" placeholder="Kurjerio adresas 0x..." autocomplete="off" spellcheck="false">
           <button id="confirmBtn">Patvirtinti ir paskirti kurjerį</button><span class="hint"></span>
         </div>
         <div class="action" data-action="cancel">
@@ -70,17 +79,24 @@
         <div class="action" data-action="confirmReceived">
           <button id="receivedBtn">Patvirtinti gavimą</button><span class="hint"></span>
         </div>
-          <div class="action" data-action="completeAfterTimeout">
+        <div class="action" data-action="openDispute">
+          <button id="disputeBtn">Atidaryti ginčą</button><span class="hint"></span>
+        </div>
+        <div class="action" data-action="resolveDispute">
+          <button id="refundBtn">Grąžinti pirkėjui</button>
+          <button id="payBtn">Išmokėti pardavėjui</button><span class="hint"></span>
+        </div>
+        <div class="action" data-action="completeAfterTimeout">
           <button id="timeoutBtn">Užbaigti po termino</button><span class="hint"></span>
         </div>
         <div class="action" data-action="withdraw">
           <button id="withdrawBtn">Atsiimti lėšas</button><span class="hint"></span>
         </div>
       </div>
-      <div id="status" class="status hidden"></div>
+      <div id="status" class="status hidden" role="status" aria-live="polite"></div>
     </section>
 
-    <section class="card wide">
+    <section class="card wide" id="istorija">
       <h2>Įvykių istorija</h2>
       <ul id="events" class="events"><li class="muted">Įvykių dar nėra</li></ul>
     </section>

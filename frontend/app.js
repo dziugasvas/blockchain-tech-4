@@ -1,5 +1,5 @@
-const STATES = ["Listed", "Paid", "Shipped", "Delivered", "Completed", "Cancelled"];
-const STATE_LT = ["Paskelbta", "Apmokėta", "Išsiųsta", "Pristatyta", "Užbaigta", "Atšaukta"];
+const STATES = ["Listed", "Paid", "Shipped", "Delivered", "Completed", "Cancelled", "Disputed", "Refunded"];
+const STATE_LT = ["Paskelbta", "Apmokėta", "Išsiųsta", "Pristatyta", "Užbaigta", "Atšaukta", "Ginčas", "Grąžinta pirkėjui"];
 const HARDHAT_CHAIN = {
   chainId: "0x7a69",
   chainName: "Hardhat Local",
@@ -109,7 +109,7 @@ async function switchNetwork() {
 
 async function refresh() {
   if (!contract) return;
-    const [itemName, price, state, seller, buyer, courier, pending, balance, deliveredAt, period, block] = await Promise.all([
+    const [itemName, price, state, seller, buyer, courier, pending, balance, deliveredAt, period, block, arbiter] = await Promise.all([
     contract.itemName(),
     contract.price(),
     contract.state(),
@@ -121,6 +121,7 @@ async function refresh() {
     contract.deliveredAt(),
     contract.CONFIRM_PERIOD(),
     provider.getBlock("latest"),
+    contract.arbiter(),
   ]);
   const s = Number(state);
   const deadline = Number(deliveredAt + period);
@@ -133,10 +134,11 @@ async function refresh() {
   $("state").className = "badge " + STATES[s];
   document.querySelectorAll("#steps li").forEach((li) => {
     const i = Number(li.dataset.state);
-    li.className = s === 5 ? "" : i < s ? "done" : i === s ? "current" : "";
+    const shown = s === 6 ? 3 : s;
+    li.className = s === 5 || s === 7 ? "" : i < shown ? "done" : i === shown ? "current" : "";
   });
 
-  for (const [id, addr] of [["seller", seller], ["buyer", buyer], ["courier", courier]]) {
+  for (const [id, addr] of [["seller", seller], ["buyer", buyer], ["courier", courier], ["arbiter", arbiter]]) {
     $(id).innerHTML = (addr === ethers.ZeroAddress ? "–" : addr) + (same(addr, account) ? ' <span class="you">(jūs)</span>' : "");
   }
   $("pending").textContent = ethers.formatEther(pending) + " ETH";
@@ -145,6 +147,7 @@ async function refresh() {
   if (same(account, seller)) roles.push(["Pardavėjas", "seller"]);
   if (same(account, buyer)) roles.push(["Pirkėjas", "buyer"]);
   if (same(account, courier)) roles.push(["Kurjeris", "courier"]);
+  if (same(account, arbiter)) roles.push(["Arbitras", "arbiter"]);
   const role = roles[0] || ["Be rolės", "none"];
   $("role").textContent = role[0];
   $("role").className = "chip " + role[1];
@@ -156,6 +159,8 @@ async function refresh() {
     markDelivered: s === 2 && same(account, courier),
     confirmReceived: s === 3 && same(account, buyer),
     completeAfterTimeout: timeoutPassed && same(account, seller),
+    openDispute: s === 3 && !timeoutPassed && same(account, buyer),
+    resolveDispute: s === 6 && same(account, arbiter),
     withdraw: pending > 0n,
   };
   document.querySelectorAll(".action").forEach((el) => {
@@ -232,6 +237,9 @@ $("cancelBtn").onclick = () => send("Atšaukimas", () => contract.cancel());
 $("deliverBtn").onclick = () => send("Pristatymas", () => contract.markDelivered());
 $("receivedBtn").onclick = () => send("Gavimo patvirtinimas", () => contract.confirmReceived());
 $("timeoutBtn").onclick = () => send("Užbaigimas po termino", () => contract.completeAfterTimeout());
+$("disputeBtn").onclick = () => send("Ginčo atidarymas", () => contract.openDispute());
+$("refundBtn").onclick = () => send("Ginčo sprendimas (pirkėjui)", () => contract.resolveDispute(true));
+$("payBtn").onclick = () => send("Ginčo sprendimas (pardavėjui)", () => contract.resolveDispute(false));
 $("withdrawBtn").onclick = () => send("Lėšų atsiėmimas", () => contract.withdraw());
 
 if (window.ethereum) {

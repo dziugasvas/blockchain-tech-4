@@ -102,6 +102,8 @@ input {
 }
 .badge.Completed { background: #d5e8d4; }
 .badge.Cancelled { background: #f8cecc; }
+.badge.Disputed  { background: #ffe6cc; }
+.badge.Refunded  { background: #f8cecc; }
 
 .chip {
     padding: 3px 10px;
@@ -113,6 +115,7 @@ input {
 .seller  { background: #dae8fc; border-color: #6c8ebf; }
 .buyer   { background: #fff2cc; border-color: #d6b656; }
 .courier { background: #d5e8d4; border-color: #82b366; }
+.arbiter { background: #e1d5e7; border-color: #9673a6; }
 .none    { background: #eee; border-color: #ccc; }
 
 .people td { padding: 5px 10px 5px 0; }
@@ -158,3 +161,75 @@ input {
     border-bottom: 1px solid #eee;
 }
 .events li:last-child { border-bottom: none; }
+
+input:focus,
+button:focus-visible {
+    outline: 2px solid #3b6fd8;
+    outline-offset: 2px;
+}
+
+.addr { word-break: break-all; }
+
+@media (max-width: 600px) {
+    body { padding: 15px 10px; }
+    h1 { font-size: 24px; }
+
+    header { flex-direction: column; align-items: flex-start; }
+    .wallet { width: 100%; }
+    .wallet button { width: 100%; }
+
+    section { padding: 15px; }
+
+    .item { flex-wrap: wrap; gap: 15px; }
+
+    .steps { flex-wrap: wrap; }
+    .steps li { flex: 1 1 30%; }
+
+    .people td { display: block; padding: 2px 0; }
+    .people tr { display: block; margin-bottom: 10px; }
+
+    .action { flex-direction: column; align-items: stretch; }
+    .action button { width: 100%; }
+    .action input { width: 100%; box-sizing: border-box; }
+    .hint { text-align: center; }
+}
+
+html { scroll-behavior: smooth; }
+section { scroll-margin-top: 70px; }
+
+.nav {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    gap: 6px;
+    max-width: 760px;
+    margin: 0 auto 20px;
+    padding: 8px 0;
+    background: #f4f4f4;
+}
+.nav a {
+    flex: 1;
+    padding: 8px;
+    border-radius: 6px;
+    background: white;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    color: #3b6fd8;
+    font-size: 14px;
+    text-align: center;
+    text-decoration: none;
+}
+.nav a:hover { background: #eaf0fb; }
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+}
+
+@media (max-width: 600px) {
+    .nav { gap: 4px; }
+    .nav a { padding: 7px 2px; font-size: 13px; }
+}
