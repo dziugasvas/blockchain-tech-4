@@ -4,11 +4,11 @@ const hre = require("hardhat");
 const { ethers } = hre;
 
 async function main() {
-  const [seller, buyer, courier] = await ethers.getSigners();
+  const [seller, buyer, courier, arbiter] = await ethers.getSigners();
   const price = ethers.parseEther("1");
 
   const Shop = await ethers.getContractFactory("Shop");
-  const shop = await Shop.deploy("Telefonas", price);
+  const shop = await Shop.deploy("Telefonas", price, arbiter.address);
   await shop.waitForDeployment();
 
   const address = await shop.getAddress();
@@ -20,6 +20,7 @@ async function main() {
   console.log("Pardavejas (#0):", seller.address);
   console.log("Pirkejas   (#1):", buyer.address);
   console.log("Kurjeris   (#2):", courier.address);
+  console.log("Arbitras   (#3):", arbiter.address);
 
   const artifact = await hre.artifacts.readArtifact("Shop");
   const outDir = path.join(__dirname, "..", "frontend");

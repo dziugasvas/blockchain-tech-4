@@ -1,10 +1,10 @@
 const { ethers } = require("hardhat");
 
 async function main() {
-  const [seller, buyer, courier] = await ethers.getSigners();
+  const [seller, buyer, courier, arbiter] = await ethers.getSigners();
   const PRICE = ethers.parseEther("1");
   const Shop = await ethers.getContractFactory("Shop");
-  const shop = await Shop.connect(seller).deploy("Telefonas", PRICE);
+  const shop = await Shop.connect(seller).deploy("Telefonas", PRICE, arbiter.address);
   await shop.waitForDeployment();
   const net = await ethers.provider.getNetwork();
   console.log(`Tinklas: chainId ${net.chainId}, sutartis ${await shop.getAddress()}\n`);
@@ -13,8 +13,8 @@ async function main() {
   async function run(label, txPromise) {
     const tx = await txPromise;
     const r = await tx.wait();
-    const fee = r.gasUsed * r.gasPrice; 
-    rows.push({ label, gasUsed: r.gasUsed, price: r.gasPrice, fee, value: tx.value });
+    const fee = r.gasUsed * r.gasPrice;
+    rows.push({ label, gasUsed: r.gasUsed, price: r.gasPrice, fee, value: tx.value, hash: r.hash });
   }
 
   await run("buy()", shop.connect(buyer).buy({ value: PRICE }));
