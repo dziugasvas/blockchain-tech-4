@@ -243,7 +243,7 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 
 <img src="images/7-4.timeout-completed.png" width="600">
 
-**11. Užbaigta po termino.** Pardavėjas užbaigė užsakymą be pirkėjo patvirtinimo (būsena `Completed`, įvykis `AutoCompleted`) ir atsiėmė lėšas.
+**11. Užsakymas užbaigtas.** Būsena `Completed`.
 
 <img src="images/9.done.png" width="600">
 
@@ -297,7 +297,7 @@ Tobulinimo kryptys: **sutarties logika** (pirkėjo terminas), **kodo kokybė / g
 
 ### Palyginimas v0.2 → v0.3
 
-Tos pačios pradinės sąlygos: Hardhat vietinis tinklas, `Shop("Knyga", 1 ETH)`, paskyros #0 pardavėjas, #1 pirkėjas, #2 kurjeris.
+Tos pačios pradinės sąlygos: Hardhat vietinis tinklas, `Shop("Telefonas", 1 ETH)`, paskyros #0 pardavėjas, #1 pirkėjas, #2 kurjeris.
 
 **Tie patys testai:** visi 20 v0.2 testų nepakeisti ir praeina su v0.3 sutartimi; v0.3 prideda 6 naujus (iš viso 26).
 

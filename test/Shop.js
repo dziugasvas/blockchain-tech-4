@@ -8,7 +8,7 @@ describe("Shop", function () {
   async function deployFixture() {
     const [seller, buyer, courier, stranger] = await ethers.getSigners();
     const Shop = await ethers.getContractFactory("Shop");
-    const shop = await Shop.deploy("Knyga", PRICE);
+    const shop = await Shop.deploy("Telefonas", PRICE);
     return { shop, seller, buyer, courier, stranger };
   }
 
@@ -34,14 +34,14 @@ describe("Shop", function () {
     it("nustato pardaveja, preke, kaina ir busena Listed", async function () {
       const { shop, seller } = await loadFixture(deployFixture);
       expect(await shop.seller()).to.equal(seller.address);
-      expect(await shop.itemName()).to.equal("Knyga");
+      expect(await shop.itemName()).to.equal("Telefonas");
       expect(await shop.price()).to.equal(PRICE);
       expect(await shop.state()).to.equal(0);
     });
 
     it("neleidzia kainos 0", async function () {
       const Shop = await ethers.getContractFactory("Shop");
-      await expect(Shop.deploy("Knyga", 0)).to.be.revertedWith("Kaina turi buti didesne uz 0");
+      await expect(Shop.deploy("Telefonas", 0)).to.be.revertedWith("Kaina turi buti didesne uz 0");
     });
   });
 

@@ -8,7 +8,7 @@ async function main() {
   const price = ethers.parseEther("1");
 
   const Shop = await ethers.getContractFactory("Shop");
-  const shop = await Shop.deploy("Knyga", price);
+  const shop = await Shop.deploy("Telefonas", price);
   await shop.waitForDeployment();
 
   const address = await shop.getAddress();
@@ -16,7 +16,7 @@ async function main() {
 
   console.log("Shop idiegta:", address);
   console.log("Tinklas:", hre.network.name, "chainId:", chainId);
-  console.log("Preke: Knyga, kaina:", ethers.formatEther(price), "ETH");
+  console.log("Preke: Telefonas, kaina:", ethers.formatEther(price), "ETH");
   console.log("Pardavejas (#0):", seller.address);
   console.log("Pirkejas   (#1):", buyer.address);
   console.log("Kurjeris   (#2):", courier.address);
