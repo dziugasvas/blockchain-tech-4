@@ -6,7 +6,7 @@ Blokų grandinių technologijų 4-oji užduotis. Solidity išmanioji sutartis, v
 
 - **v0.1** – modelio aprašymas, sekų diagrama, sutartis, diegimas vietiniame tinkle ir testai.
 - **v0.2** – DApp (interneto sąsaja) su MetaMask, paleidimo instrukcijos, ekrano nuotraukos.
-- **v0.3** – DI atlikta sutarties ir DApp peržiūra, pirkėjo patvirtinimo terminas, `immutable` laukai, palyginimas su v0.2; modelio išplėtimas – ginčų sprendimas su arbitru; sąsaja pritaikyta telefonui; gas analizė.
+- **v0.3** – DI atlikta sutarties ir DApp peržiūra, pirkėjo patvirtinimo terminas, `immutable` laukai, palyginimas su v0.2; modelio išplėtimas – ginčų sprendimas su arbitru; sąsaja pritaikyta telefonui; gas analizė; diegimas ir pilnas scenarijus Sepolia testiniame tinkle.
 
 ## Problema
 
@@ -411,6 +411,75 @@ Tinklas: Hardhat vietinis (chainId 31337, ką tik paleistas `npx hardhat node`),
 Tai skirtingi dalykai: mokestis atitenka tinklui, o `value` lieka sutartyje, kol bus išmokėtas pardavėjui ar grąžintas pirkėjui.
 
 **Skaitymas per `eth_call`:** `state()` grąžino `4` (Completed). Blokų skaičius prieš ir po nepasikeitė (6 / 6), pirkėjo balansas nepasikeitė. `eth_call` vykdomas tik mazge: jis paskaičiuoja rezultatą (~23 668 gas pagal `estimateGas`), bet nieko neįrašo į grandinę, todėl nesukuriama transakcija ir nemokamas mokestis. Būseną keičiančią transakciją (pvz., `buy()`) pasirašo piniginė, ji įtraukiama į bloką, keičia sutarties duomenis ir už ją mokama.
+
+## Sepolia testinis tinklas
+
+Sutartis įdiegta viešame Ethereum testiniame tinkle **Sepolia** (chainId 11155111) ir per DApp su MetaMask atliktas visas sėkmingos eigos scenarijus.
+
+- Sutarties adresas: [`0x67cd32a3389C5aADE036295Aa00A39e5Dd8471D6`](https://sepolia.etherscan.io/address/0x67cd32a3389C5aADE036295Aa00A39e5Dd8471D6)
+- Prekė: `Telefonas`, kaina 0.001 ETH
+- Testinis ETH gautas iš Google Cloud Sepolia faucet ir išdalintas dalyviams.
+
+| Dalyvis | Adresas |
+|---|---|
+| Pardavėjas (diegėjas) | `0x6d824CBE3FA807FF85511Bbc532dB1b04F112ACa` |
+| Pirkėjas | `0xA5f60699D9c86d7F59B23362282843610320Dd40` |
+| Kurjeris | `0xcFc0ADcB4b408A4cdf0825dA5971AEEb88f5B208` |
+| Arbitras | `0xd06aAdB68aaF9c7B7D8B4a295aE9A801D18e9D4a` |
+
+Tai atskiros MetaMask sukurtos paskyros, ne Hardhat testinės paskyros (jų privatūs raktai vieši, todėl tikrame tinkle jų naudoti negalima).
+
+**Scenarijaus transakcijos:**
+
+| Veiksmas | Siuntėjas | Blokas | Mokestis (ETH) |
+|---|---|---|---|
+| `buy()` + 0.001 ETH | Pirkėjas | [12305168](https://sepolia.etherscan.io/block/12305168) | 0,0003652 |
+| `confirmOrder(kurjeris)` | Pardavėjas | [12305172](https://sepolia.etherscan.io/block/12305172) | 0,00021313 |
+| `markDelivered()` | Kurjeris | [12305198](https://sepolia.etherscan.io/block/12305198) | 0,00021167 |
+| `confirmReceived()` | Pirkėjas | [12305201](https://sepolia.etherscan.io/block/12305201) | 0,00021297 |
+| `withdraw()` | Pardavėjas | [12305204](https://sepolia.etherscan.io/tx/0xd37054d3ee092e330fa1c60fbe3acad3d8bf8b1dad26153a11d4b74947945e2b) | – |
+
+Pastabos:
+- Sutartis Etherscan nepatvirtinta (unverified), todėl `confirmOrder` rodomas kaip funkcijos ID `0x7ee9e2d8`.
+- MetaMask pardavėjo paskyrą buvo pavertęs „smart account“ (EIP-7702), todėl `withdraw()` iškviestas per MetaMask tarpinį kontraktą ir Etherscan rodomas skiltyje *Internal Transactions*. Rezultatas tas pats: sutartis pervedė 0.001 ETH pardavėjui.
+- Sepolia mokesčiai didesni nei vietiniame tinkle, nes ten base fee nustato tikras tinklo apkrovimas.
+
+### Diegimas į Sepolia
+
+Privatus raktas į repozitoriją nekeliamas: jis saugomas Hardhat konfigūracijos kintamuosiuose (už projekto ribų) ir įvedamas tik užklausus.
+
+```bash
+npx hardhat vars set SEPOLIA_PRIVATE_KEY
+ARBITER=0x... PRICE=0.001 npx hardhat run scripts/deploy.js --network sepolia
+```
+
+Pagal nutylėjimą naudojamas viešas RPC `https://ethereum-sepolia-rpc.publicnode.com` (galima pakeisti per `npx hardhat vars set SEPOLIA_RPC_URL`). Skriptas įrašo adresą, ABI ir diegimo bloką į `frontend/contract.json`, o DApp, aptikęs chainId 11155111, pasiūlo perjungti MetaMask į Sepolia ir įvykių istorijoje rodo nuorodas į Etherscan.
+
+### Sepolia ekrano nuotraukos
+
+Testinio ETH gavimas iš faucet:
+
+<img src="images/sepolia-faucet.png" width="600">
+
+Sutartis įdiegta, DApp prijungtas prie Sepolia (būsena `Listed`):
+
+<img src="images/sepolia-1-listed.png" width="600">
+
+Būsena `Completed`, sutartyje 0 ETH:
+
+<img src="images/sepolia-2-done.png" width="600">
+
+Įvykių istorija su nuorodomis į Etherscan:
+
+<img src="images/sepolia-3-events.png" width="600">
+
+Sutarties transakcijos Etherscan:
+
+<img src="images/sepolia-4-etherscan.png" width="600">
+
+`withdraw()` transakcija: 0.001 ETH iš sutarties pardavėjui:
+
+<img src="images/sepolia-5-withdraw.png" width="600">
 
 ## Įrankiai
 
