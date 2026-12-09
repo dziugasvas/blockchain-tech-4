@@ -279,8 +279,8 @@ Sąsaja **prisitaiko prie ekrano dydžio**: siaurame ekrane (telefone) visi blok
 
 **13. Arbitras išsprendžia ginčą.** Arbitras grąžina pinigus pirkėjui – būsena `Refunded`, įvykis `DisputeResolved`; pirkėjas atsiima 1 ETH.
 
+<img src="images/11-arbitras.png" width="600">
 <img src="images/11-2arbitras.png" width="600">
-<img src="images/11-refunded.png" width="600">
 
 ## Testai
 
