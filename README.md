@@ -318,7 +318,7 @@ Tos pačios pradinės sąlygos: Hardhat vietinis tinklas, `Shop("Telefonas", 1 E
 
 | Veiksmas | v0.2 | v0.3 | Skirtumas |
 |---|---|---|---|
-| Diegimas | 1 608 658 | 1 836 811 | +228 153 |
+| Diegimas | 1 608 706 | 1 836 859 | +228 153 |
 | `buy()` | 71 632 | 67 399 | −4 233 |
 | `confirmOrder()` | 55 101 | 52 810 | −2 291 |
 | `markDelivered()` | 29 925 | 51 972 | +22 047 |
@@ -329,6 +329,33 @@ Tos pačios pradinės sąlygos: Hardhat vietinis tinklas, `Shop("Telefonas", 1 E
 - **Pagerėjo:** pašalinta spraga, kai pardavėjo pinigai galėjo užstrigti amžinai; `buy`, `confirmOrder`, `confirmReceived` pigesni, nes `seller` ir `price` skaitomi iš kodo, o ne iš saugyklos.
 - **Nepasikeitė:** visa v0.2 eiga, teisės ir lėšų apskaita – seni testai praeina be pakeitimų.
 - **Pablogėjo (sąmoningai):** `markDelivered()` brangesnis ~22 000 gas, nes įrašo naują reikšmę `deliveredAt` į saugyklą; diegimas brangesnis dėl didesnio kodo. Tai kaina už termino funkciją.
+
+## Transakcijų ir gas analizė
+
+Tinklas: Hardhat vietinis (chainId 31337, ką tik paleistas `npx hardhat node`), kodo versija v0.3, scenarijus – sėkminga eiga (`scripts/gas.js`): `Shop("Telefonas", 1 ETH)`, #0 pardavėjas, #1 pirkėjas, #2 kurjeris. Paleidimas: `npx hardhat run scripts/gas.js --network localhost`. Reikšmės paimtos iš patvirtintų transakcijų kvitų (receipts), ne iš gas limit.
+
+| Veiksmas | Ką keičia sutartyje | gasUsed | effectiveGasPrice | Mokestis (ETH) |
+|---|---|---|---|---|
+| `buy()` | `buyer`, `state`; priima 1 ETH | 67 399 | 0,977 gwei | 0,0000659 |
+| `confirmOrder()` | `courier`, `state` | 52 810 | 0,856 gwei | 0,0000452 |
+| `markDelivered()` | `state`, `deliveredAt` | 51 972 | 0,749 gwei | 0,0000389 |
+| `confirmReceived()` | `state`, `pendingWithdrawals[pardavėjas]` | 52 741 | 0,655 gwei | 0,0000346 |
+| `withdraw()` | `pendingWithdrawals[pardavėjas] = 0`; perveda 1 ETH | 30 367 | 0,574 gwei | 0,0000174 |
+
+**Skirtumų priežastys:**
+- Kiekviena transakcija moka bazinius 21 000 gas; likusi dalis daugiausia priklauso nuo rašymo į saugyklą (storage).
+- `buy()` brangiausias: įrašo naują adresą `buyer` (reikšmės keitimas iš 0 į ne 0 kainuoja ~20 000 gas), keičia `state` ir priima ETH.
+- `confirmOrder()`, `markDelivered()` ir `confirmReceived()` panašūs: kiekvienas įrašo po vieną naują reikšmę (`courier`, `deliveredAt` arba sumą `pendingWithdrawals`) ir pakeičia `state`.
+- `withdraw()` pigiausias: suma nunulinama (už saugyklos atlaisvinimą dalis gas grąžinama), o ETH pervedimas papildomai kainuoja nedaug.
+- `effectiveGasPrice` mažėja su kiekvienu bloku, nes Hardhat tinkle bazinis mokestis (base fee) krenta, kai blokai beveik tušti.
+
+**Mokestis ir pervedama suma (`buy()`):**
+- mokestis = gasUsed × effectiveGasPrice = 67 399 × 0,977469881 gwei ≈ **0,0000659 ETH** – sumoka pirkėjas tinklui;
+- pervedama suma (`value`) = **1 ETH** – keliauja į sutartį kaip apmokėjimas už prekę.
+
+Tai skirtingi dalykai: mokestis atitenka tinklui, o `value` lieka sutartyje, kol bus išmokėtas pardavėjui ar grąžintas pirkėjui.
+
+**Skaitymas per `eth_call`:** `state()` grąžino `4` (Completed). Blokų skaičius prieš ir po nepasikeitė (6 / 6), pirkėjo balansas nepasikeitė. `eth_call` vykdomas tik mazge: jis paskaičiuoja rezultatą (~23 668 gas pagal `estimateGas`), bet nieko neįrašo į grandinę, todėl nesukuriama transakcija ir nemokamas mokestis. Būseną keičiančią transakciją (pvz., `buy()`) pasirašo piniginė, ji įtraukiama į bloką, keičia sutarties duomenis ir už ją mokama.
 
 ## Įrankiai
 
