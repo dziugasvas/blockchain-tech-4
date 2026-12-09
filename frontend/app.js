@@ -1,10 +1,19 @@
 const STATES = ["Listed", "Paid", "Shipped", "Delivered", "Completed", "Cancelled", "Disputed", "Refunded"];
 const STATE_LT = ["Paskelbta", "Apmokėta", "Išsiųsta", "Pristatyta", "Užbaigta", "Atšaukta", "Ginčas", "Grąžinta pirkėjui"];
-const HARDHAT_CHAIN = {
-  chainId: "0x7a69",
-  chainName: "Hardhat Local",
-  rpcUrls: ["http://127.0.0.1:8545"],
-  nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
+const CHAINS = {
+  31337: {
+    chainId: "0x7a69",
+    chainName: "Hardhat Local",
+    rpcUrls: ["http://127.0.0.1:8545"],
+    nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
+  },
+  11155111: {
+    chainId: "0xaa36a7",
+    chainName: "Sepolia",
+    rpcUrls: ["https://ethereum-sepolia-rpc.publicnode.com"],
+    nativeCurrency: { name: "Sepolia ETH", symbol: "ETH", decimals: 18 },
+    blockExplorerUrls: ["https://sepolia.etherscan.io"],
+  },
 };
 
 let info, provider, account, contract;
@@ -78,6 +87,8 @@ async function setup() {
   $("network").textContent = "Tinklas: chainId " + chainId;
 
   if (!info || chainId !== info.chainId) {
+    const expected = CHAINS[info?.chainId] || CHAINS[31337];
+    $("expectedNetwork").textContent = expected.chainName + " (chainId " + Number(expected.chainId) + ")";
     $("networkWarning").classList.remove("hidden");
     contract = null;
     return;
@@ -96,11 +107,12 @@ async function setup() {
 }
 
 async function switchNetwork() {
+  const chain = CHAINS[info?.chainId] || CHAINS[31337];
   try {
-    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: HARDHAT_CHAIN.chainId }] });
+    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chain.chainId }] });
   } catch (e) {
     if (e.code === 4902) {
-      await window.ethereum.request({ method: "wallet_addEthereumChain", params: [HARDHAT_CHAIN] });
+      await window.ethereum.request({ method: "wallet_addEthereumChain", params: [chain] });
     } else {
       setStatus("error", errorMessage(e));
     }
@@ -179,7 +191,7 @@ async function refresh() {
 }
 
 async function loadEvents() {
-  const logs = await contract.queryFilter("*", 0);
+  const logs = await contract.queryFilter("*", info.deployBlock || 0);
   const list = $("events");
   if (logs.length === 0) {
     list.innerHTML = '<li class="muted">Įvykių dar nėra</li>';
@@ -193,7 +205,17 @@ async function loadEvents() {
       return inp.type === "address" ? short(v) : ethers.formatEther(v) + " ETH";
     });
     const li = document.createElement("li");
-    li.textContent = `#${log.blockNumber} ${log.fragment.name}(${args.join(", ")})`;
+    const text = `#${log.blockNumber} ${log.fragment.name}(${args.join(", ")})`;
+    if (info.chainId === 11155111) {
+      const a = document.createElement("a");
+      a.href = "https://sepolia.etherscan.io/tx/" + log.transactionHash;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.textContent = text;
+      li.appendChild(a);
+    } else {
+      li.textContent = text;
+    }
     list.appendChild(li);
   }
 }
