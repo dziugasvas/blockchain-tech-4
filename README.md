@@ -6,7 +6,7 @@ Blokų grandinių technologijų 4-oji užduotis. Solidity išmanioji sutartis, v
 
 - **v0.1** – modelio aprašymas, sekų diagrama, sutartis, diegimas vietiniame tinkle ir testai.
 - **v0.2** – DApp (interneto sąsaja) su MetaMask, paleidimo instrukcijos, ekrano nuotraukos.
-- **v0.3** – DI atlikta sutarties ir DApp peržiūra, pirkėjo patvirtinimo terminas, `immutable` laukai, nauji testai ir palyginimas su v0.2.
+- **v0.3** – DI atlikta sutarties ir DApp peržiūra, pirkėjo patvirtinimo terminas, `immutable` laukai, palyginimas su v0.2; modelio išplėtimas – ginčų sprendimas su arbitru; sąsaja pritaikyta telefonui; gas analizė.
 
 ## Problema
 
@@ -21,6 +21,7 @@ Pavyzdyje parduodamas **telefonas** už 1 ETH (nustatoma diegiant: `Shop("Telefo
 | **Pardavėjas** | paskyra, įdiegusi sutartį | paskelbia prekę ir kainą (diegiant), patvirtina užsakymą ir paskiria kurjerį, užbaigia užsakymą pasibaigus pirkėjo terminui, atsiima apmokėjimą |
 | **Pirkėjas** | pirmas sumokėjęs adresas (ne pardavėjas) | perka, atšaukia (kol nepatvirtinta), patvirtina gavimą, atsiima grąžinimą |
 | **Kurjeris** | pardavėjo paskirtas adresas (ne pardavėjas ir ne pirkėjas) | pažymi, kad prekė pristatyta |
+| **Arbitras** | nepriklausomas adresas, nurodomas diegiant (ne pardavėjas, negali pirkti ir būti kurjeriu) | išsprendžia ginčą: grąžina pinigus pirkėjui arba išmoka pardavėjui |
 
 Kiti adresai būsenos keisti negali.
 
@@ -29,8 +30,11 @@ Kiti adresai būsenos keisti negali.
 ```
 Listed ──buy()──> Paid ──confirmOrder()──> Shipped ──markDelivered()──> Delivered ──confirmReceived()──> Completed
                    │                                        │
-                   └──cancel()──> Cancelled                 └──completeAfterTimeout()──> Completed
-                                                               (pardavėjas, po 3 dienų)
+                   └──cancel()──> Cancelled                 ├──completeAfterTimeout()──> Completed   (pardavėjas, po 3 d.)
+                                                            │
+                                                            └──openDispute()──> Disputed ──resolveDispute(false)──> Completed
+                                                               (pirkėjas, per 3 d.)       │
+                                                                                          └──resolveDispute(true)──> Refunded
 ```
 
 | Būsena | Reikšmė |
@@ -41,18 +45,22 @@ Listed ──buy()──> Paid ──confirmOrder()──> Shipped ──markDel
 | `Delivered` | kurjeris pažymėjo pristatymą |
 | `Completed` | pirkėjas patvirtino gavimą arba pardavėjas užbaigė po termino – **galutinė** |
 | `Cancelled` | pirkėjas atšaukė – **galutinė** |
+| `Disputed` | pirkėjas atidarė ginčą – pinigai užšaldyti, laukiama arbitro |
+| `Refunded` | arbitras grąžino pinigus pirkėjui – **galutinė** |
 
 ## Pagrindiniai veiksmai
 
 | Veiksmas | Funkcija | Kas | Būsena prieš → po |
 |---|---|---|---|
-| Prekės ir kainos paskelbimas | `constructor(itemName, price)` | pardavėjas | – → `Listed` |
+| Prekės ir kainos paskelbimas | `constructor(itemName, price, arbiter)` | pardavėjas | – → `Listed` |
 | Pirkimas | `buy()` + tiksliai `price` wei | pirkėjas | `Listed` → `Paid` |
 | Patvirtinimas ir kurjerio paskyrimas | `confirmOrder(courier)` | pardavėjas | `Paid` → `Shipped` |
 | Pristatymas | `markDelivered()` | kurjeris | `Shipped` → `Delivered` |
 | Gavimo patvirtinimas | `confirmReceived()` | pirkėjas | `Delivered` → `Completed` |
 | Užbaigimas po termino | `completeAfterTimeout()` | pardavėjas, praėjus 3 dienoms po pristatymo | `Delivered` → `Completed` |
 | Atšaukimas | `cancel()` | pirkėjas | `Paid` → `Cancelled` |
+| Ginčo atidarymas | `openDispute()` | pirkėjas, per 3 dienas po pristatymo | `Delivered` → `Disputed` |
+| Ginčo sprendimas | `resolveDispute(refundBuyer)` | arbitras | `Disputed` → `Refunded` (true) arba `Completed` (false) |
 | Lėšų atsiėmimas | `withdraw()` | kam priklauso | būsena nekinta |
 
 ## Sekų diagrama
@@ -75,6 +83,9 @@ Kiekviena funkcija tikrina **kas** ją kviečia (`msg.sender`) ir **ar veiksmas 
 - Kurjeris negali būti tuščias adresas, pardavėjas ar pirkėjas.
 - Atšaukti galima tik būsenoje `Paid` – po pardavėjo patvirtinimo nebegalima.
 - Pristatymo metu įsimenamas laikas (`deliveredAt = block.timestamp`). Pirkėjas turi `CONFIRM_PERIOD = 3 days` patvirtinti gavimą; po to pardavėjas gali užbaigti užsakymą pats (`completeAfterTimeout()`).
+- Per tas pačias 3 dienas pirkėjas gali vietoj patvirtinimo atidaryti ginčą (`openDispute()`); tada pardavėjas nebegali užbaigti po termino, o pinigai laukia arbitro sprendimo.
+- Ginčą sprendžia **tik arbitras** ir **tik vieną kartą** (`resolveDispute(true)` – pinigai pirkėjui, `false` – pardavėjui).
+- Arbitras negali būti pardavėjas, pirkėjas ar kurjeris – kitaip spręstų savo naudai.
 - Kiekvienas veiksmas galimas tik vieną kartą, nes po jo būsena pasikeičia.
 
 ### Lėšų apskaita
@@ -83,11 +94,11 @@ Sutartis naudoja **atsiėmimo (pull) modelį**: kai pinigai kam nors priklauso, 
 
 - Kiekvienas gali atsiimti **tik savo** sumą.
 - `withdraw()` pirmiausia nunulina sumą ir tik tada perveda (checks-effects-interactions), todėl **tas pats mokėjimas negali būti išmokėtas du kartus**.
-- Pardavėjas gauna lėšas tik po `confirmReceived()` arba `completeAfterTimeout()`; iki tol jos lieka sutartyje.
+- Pardavėjas gauna lėšas tik po `confirmReceived()`, `completeAfterTimeout()` arba arbitro sprendimo jo naudai; pirkėjas – po atšaukimo arba arbitro sprendimo grąžinti.
 
 ### Įvykiai
 
-`Purchased`, `OrderConfirmed`, `Delivered`, `Completed`, `AutoCompleted`, `Cancelled`, `Withdrawn` – kiekvienas svarbus būsenos ar lėšų pokytis užregistruojamas įvykiu.
+`Purchased`, `OrderConfirmed`, `Delivered`, `Completed`, `AutoCompleted`, `DisputeOpened`, `DisputeResolved`, `Cancelled`, `Withdrawn` – kiekvienas svarbus būsenos ar lėšų pokytis užregistruojamas įvykiu.
 
 ## Ką užtikrina sutartis ir kokios lieka prielaidos
 
@@ -98,7 +109,9 @@ Sutartis naudoja **atsiėmimo (pull) modelį**: kai pinigai kam nors priklauso, 
 - **Jei dalyvis neatlieka savo veiksmo**, procesas sustoja:
   - pardavėjas nepatvirtina – pirkėjas gali atšaukti ir atgauti pinigus;
   - pirkėjas nepatvirtina gavimo – po 3 dienų pardavėjas užbaigia užsakymą pats (nuo v0.3);
-  - kurjeris nepažymi pristatymo – pinigai lieka užrakinti sutartyje; ginčų sprendimo (arbitro) nėra.
+  - kurjeris nepažymi pristatymo – pinigai lieka užrakinti sutartyje (ginčą galima atidaryti tik po pristatymo);
+  - pirkėjas ir pardavėjas nesutaria dėl prekės – pirkėjas atidaro ginčą, sprendžia arbitras.
+- Arbitru reikia pasitikėti: sutartis užtikrina, kad sprendžia tik jis ir tik vieną kartą, bet negali patikrinti, ar sprendimas teisingas.
 - Terminas remiasi bloko laiku (`block.timestamp`), kurį bloko kūrėjas gali šiek tiek paslinkti (kelias sekundes) – 3 dienų terminui tai nereikšminga.
 - Viena prekė ir vienas užsakymas vienai sutarčiai.
 
@@ -133,7 +146,7 @@ Sąsaja: **http://localhost:8080/frontend/**
 
 - RPC adresas: `http://127.0.0.1:8545`
 - Chain ID: `31337`
-- Paskyros: Hardhat testinės paskyros – **#0 pardavėjas** (diegia sutartį), **#1 pirkėjas**, **#2 kurjeris**.
+- Paskyros: Hardhat testinės paskyros – **#0 pardavėjas** (diegia sutartį), **#1 pirkėjas**, **#2 kurjeris**, **#3 arbitras**.
 
 ### 3. Kaip sąsaja gauna sutarties adresą ir ABI
 
@@ -142,8 +155,8 @@ Diegimo skriptas (`scripts/deploy.js`) po diegimo įrašo sutarties **adresą**,
 ### 4. MetaMask nustatymas
 
 1. Pridėkite tinklą **Hardhat Local** (RPC `http://127.0.0.1:8545`, Chain ID `31337`, simbolis `ETH`). Paprasčiausia – sąsajoje paspausti **Perjungti tinklą**, ir MetaMask pasiūlys jį pridėti.
-2. Importuokite tris paskyras: privatūs raktai matomi `npx hardhat node` išvestyje (Account #0, #1, #2). Tai vieši Hardhat testiniai raktai – juos naudoti galima **tik vietiniame tinkle**. Repozitorijoje jie nesaugomi.
-3. Sąsajoje paspauskite **Prisijungti su MetaMask** / **Keisti paskyras** ir pažymėkite visas tris paskyras. Perjungus paskyrą MetaMask'e, sąsaja atsinaujina pati.
+2. Importuokite keturias paskyras: privatūs raktai matomi `npx hardhat node` išvestyje (Account #0, #1, #2, #3). Tai vieši Hardhat testiniai raktai – juos naudoti galima **tik vietiniame tinkle**. Repozitorijoje jie nesaugomi.
+3. Sąsajoje paspauskite **Prisijungti su MetaMask** / **Keisti paskyras** ir pažymėkite visas keturias paskyras. Perjungus paskyrą MetaMask'e, sąsaja atsinaujina pati.
 
 Jei paleidus tinklą iš naujo MetaMask rodo *nonce* klaidą: **Settings → Developer tools → Delete activity and nonce data** (senesnėse versijose **Settings → Advanced → Clear activity tab data**).
 
@@ -175,6 +188,10 @@ Sąsaja rodo:
 
 Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną veiksmą atmeta **pati sutartis**, o ne sąsaja.
 
+Sąsaja **prisitaiko prie ekrano dydžio**: siaurame ekrane (telefone) visi blokai išsidėsto vienu stulpeliu, mygtukai tampa per visą plotį, ilgi adresai lūžta į kitą eilutę. Viršuje esanti navigacijos juosta (Prekė, Dalyviai, Veiksmai, Istorija) lieka matoma slenkant. Klaviatūra pasirinktas laukelis ar mygtukas paryškinamas.
+
+<img src="images/mobile.png" width="300">
+
 ### GUI veiksmai ir sutarties funkcijos
 
 | Mygtukas | Kas spaudžia | Sutarties funkcija |
@@ -185,8 +202,10 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 | Pažymėti pristatymą | kurjeris | `markDelivered()` |
 | Patvirtinti gavimą | pirkėjas | `confirmReceived()` |
 | Užbaigti po termino | pardavėjas | `completeAfterTimeout()` |
+| Atidaryti ginčą | pirkėjas | `openDispute()` |
+| Grąžinti pirkėjui / Išmokėti pardavėjui | arbitras | `resolveDispute(true)` / `resolveDispute(false)` |
 | Atsiimti lėšas | kam priklauso | `withdraw()` |
-| (rodomi duomenys) | – | `itemName()`, `price()`, `state()`, `seller()`, `buyer()`, `courier()`, `pendingWithdrawals(adresas)`, `deliveredAt()`, `CONFIRM_PERIOD()` |
+| (rodomi duomenys) | – | `itemName()`, `price()`, `state()`, `seller()`, `buyer()`, `courier()`, `pendingWithdrawals(adresas)`, `deliveredAt()`, `CONFIRM_PERIOD()`, `arbiter()` |
 
 ### Klaidų apdorojimas
 
@@ -251,9 +270,21 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 
 <img src="images/9.done.png" width="600">
 
+### Modelio išplėtimas: ginčas su arbitru
+
+**12. Pirkėjas atidaro ginčą.** Po pristatymo pirkėjas spaudžia „Atidaryti ginčą“ – būsena `Disputed`, pinigai užšaldyti.
+
+<img src="images/10-dispute.png" width="600">
+<img src="images/10-2.dispute.png" width="600">
+
+**13. Arbitras išsprendžia ginčą.** Arbitras grąžina pinigus pirkėjui – būsena `Refunded`, įvykis `DisputeResolved`; pirkėjas atsiima 1 ETH.
+
+<img src="images/11-2arbitras.png" width="600">
+<img src="images/11-refunded.png" width="600">
+
 ## Testai
 
-`npx hardhat test` – 26 testai, visi praeina.
+`npx hardhat test` – 35 testai, visi praeina.
 
 | Grupė | Ką tikrina |
 |---|---|
@@ -263,6 +294,7 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 | Netinkami duomenys | neteisinga suma, netinkamas kurjerio adresas |
 | Tvarka ir pakartojimai | negalima pirkti du kartus, praleisti žingsnių ar atsiimti du kartus |
 | Atšaukimas | grąžinimas, atšaukti po patvirtinimo negalima, grąžinama tik kartą |
+| Ginčas ir arbitras (išplėtimas) | arbitras nustatomas diegiant ir negali būti kitas dalyvis, ginčą atidaro tik pirkėjas ir tik per 3 d. po pristatymo, ginčo metu pardavėjas negali užbaigti po termino, arbitras grąžina pirkėjui arba išmoka pardavėjui, sprendžia tik arbitras ir tik kartą |
 | Pirkėjo patvirtinimo terminas (v0.3) | įsimenamas pristatymo laikas, po termino pardavėjas užbaigia ir atsiima, prieš terminą – negalima, tik pardavėjas, tik po pristatymo, pinigai nepriskiriami du kartus |
 
 Laikas testuose pasukamas su `time.increase()` iš `hardhat-network-helpers`, todėl 3 dienų laukti nereikia.
@@ -275,6 +307,8 @@ Laikas testuose pasukamas su `time.increase()` iš `hardhat-network-helpers`, to
 - Neleistinas veiksmas (kurjeris tvirtina gavimą): sutartis atmeta su žinute.
 - Netinkamas tinklas: rodoma raudona juosta ir „Perjungti tinklą“.
 - Pirkėjo terminas (v0.3): per anksti – atmesta; po `evm_increaseTime` – užbaigta.
+- Ginčas: pirkėjas atidaro ginčą, arbitras grąžina pinigus, pirkėjas atsiima; kitos paskyros ginčo išspręsti negali.
+- Siauras ekranas (Firefox Responsive Design Mode, iPhone 12): visi veiksmai pasiekiami, niekas neišlenda už krašto.
 
 ## v0.3: DI peržiūra
 
@@ -305,6 +339,8 @@ Tos pačios pradinės sąlygos: Hardhat vietinis tinklas, `Shop("Telefonas", 1 E
 
 **Tie patys testai:** visi 20 v0.2 testų nepakeisti ir praeina su v0.3 sutartimi; v0.3 prideda 6 naujus (iš viso 26).
 
+Palyginimas atliktas prieš modelio išplėtimą. Pridėjus arbitrą, konstruktorius gavo trečią parametrą (`arbiter`), todėl senuose testuose pakeistas tik diegimo kvietimas (`Shop.deploy("Telefonas", PRICE, arbiter.address)`); jų patikrinimai nepasikeitė.
+
 | | v0.2 | v0.3 |
 |---|---|---|
 | Pirkėjas nepatvirtina gavimo | pinigai užstringa sutartyje | po 3 dienų pardavėjas užbaigia pats (`completeAfterTimeout()`) |
@@ -330,17 +366,36 @@ Tos pačios pradinės sąlygos: Hardhat vietinis tinklas, `Shop("Telefonas", 1 E
 - **Nepasikeitė:** visa v0.2 eiga, teisės ir lėšų apskaita – seni testai praeina be pakeitimų.
 - **Pablogėjo (sąmoningai):** `markDelivered()` brangesnis ~22 000 gas, nes įrašo naują reikšmę `deliveredAt` į saugyklą; diegimas brangesnis dėl didesnio kodo. Tai kaina už termino funkciją.
 
+## Modelio išplėtimas: terminai ir ginčų sprendimas
+
+Bazinis modelis po pristatymo turi tik vieną kelią: pirkėjas patvirtina, o jei to nedaro – niekas nevyksta. Išplėtime numatyti visi trys realūs atvejai:
+
+| Situacija | Kas vyksta | Kam atitenka 1 ETH |
+|---|---|---|
+| Pirkėjas patenkintas | `confirmReceived()` | pardavėjui |
+| Pirkėjas tyli ≥ 3 d. | pardavėjas `completeAfterTimeout()` | pardavėjui |
+| Pirkėjas nepatenkintas (per 3 d.) | `openDispute()` → arbitras `resolveDispute(...)` | pirkėjui arba pardavėjui |
+
+**Projektavimo sprendimai:**
+- **Arbitras nurodomas diegiant** (`immutable`), todėl pirkėjas prieš pirkdamas mato, kas spręs ginčą, ir arbitro vėliau pakeisti negalima.
+- **Arbitras negali būti kitas dalyvis** – kitaip spręstų savo naudai.
+- **Ginčą galima atidaryti tik per 3 dienas po pristatymo** – tas pats terminas kaip ir patvirtinimui: kol vyksta ginčas, pardavėjas negali užbaigti po termino, o pasibaigus terminui ginčo nebeatidarysi.
+- **Sprendimas vienas ir galutinis**: po jo būsena `Refunded` arba `Completed`, o pinigai, kaip ir visur, atsiimami per `withdraw()`.
+- Atskira galutinė būsena `Refunded` skiria grąžinimą po ginčo nuo atšaukimo prieš išsiuntimą (`Cancelled`).
+
+**Kuo skiriasi nuo bazinio scenarijaus:** naujas dalyvis (arbitras), dvi naujos būsenos (`Disputed`, `Refunded`), terminas pirkėjo patvirtinimui, trys funkcijos (`completeAfterTimeout`, `openDispute`, `resolveDispute`), trys įvykiai ir 15 naujų testų.
+
 ## Transakcijų ir gas analizė
 
-Tinklas: Hardhat vietinis (chainId 31337, ką tik paleistas `npx hardhat node`), kodo versija v0.3, scenarijus – sėkminga eiga (`scripts/gas.js`): `Shop("Telefonas", 1 ETH)`, #0 pardavėjas, #1 pirkėjas, #2 kurjeris. Paleidimas: `npx hardhat run scripts/gas.js --network localhost`. Reikšmės paimtos iš patvirtintų transakcijų kvitų (receipts), ne iš gas limit.
+Tinklas: Hardhat vietinis (chainId 31337, ką tik paleistas `npx hardhat node`), kodo versija v0.3 (su arbitru), scenarijus – sėkminga eiga (`scripts/gas.js`): `Shop("Telefonas", 1 ETH)`, #0 pardavėjas, #1 pirkėjas, #2 kurjeris. Paleidimas: `npx hardhat run scripts/gas.js --network localhost`. Reikšmės paimtos iš patvirtintų transakcijų kvitų (receipts), ne iš gas limit.
 
 | Veiksmas | Ką keičia sutartyje | gasUsed | effectiveGasPrice | Mokestis (ETH) |
 |---|---|---|---|---|
-| `buy()` | `buyer`, `state`; priima 1 ETH | 67 399 | 0,977 gwei | 0,0000659 |
-| `confirmOrder()` | `courier`, `state` | 52 810 | 0,856 gwei | 0,0000452 |
-| `markDelivered()` | `state`, `deliveredAt` | 51 972 | 0,749 gwei | 0,0000389 |
-| `confirmReceived()` | `state`, `pendingWithdrawals[pardavėjas]` | 52 741 | 0,655 gwei | 0,0000346 |
-| `withdraw()` | `pendingWithdrawals[pardavėjas] = 0`; perveda 1 ETH | 30 367 | 0,574 gwei | 0,0000174 |
+| `buy()` | `buyer`, `state`; priima 1 ETH | 67 433 | 0,980 gwei | 0,0000661 |
+| `confirmOrder()` | `courier`, `state` | 52 856 | 0,858 gwei | 0,0000453 |
+| `markDelivered()` | `state`, `deliveredAt` | 51 994 | 0,751 gwei | 0,0000390 |
+| `confirmReceived()` | `state`, `pendingWithdrawals[pardavėjas]` | 52 763 | 0,657 gwei | 0,0000347 |
+| `withdraw()` | `pendingWithdrawals[pardavėjas] = 0`; perveda 1 ETH | 30 367 | 0,575 gwei | 0,0000175 |
 
 **Skirtumų priežastys:**
 - Kiekviena transakcija moka bazinius 21 000 gas; likusi dalis daugiausia priklauso nuo rašymo į saugyklą (storage).
@@ -350,7 +405,7 @@ Tinklas: Hardhat vietinis (chainId 31337, ką tik paleistas `npx hardhat node`),
 - `effectiveGasPrice` mažėja su kiekvienu bloku, nes Hardhat tinkle bazinis mokestis (base fee) krenta, kai blokai beveik tušti.
 
 **Mokestis ir pervedama suma (`buy()`):**
-- mokestis = gasUsed × effectiveGasPrice = 67 399 × 0,977469881 gwei ≈ **0,0000659 ETH** – sumoka pirkėjas tinklui;
+- mokestis = gasUsed × effectiveGasPrice = 67 433 × 0,979956436 gwei ≈ **0,0000661 ETH** – sumoka pirkėjas tinklui;
 - pervedama suma (`value`) = **1 ETH** – keliauja į sutartį kaip apmokėjimas už prekę.
 
 Tai skirtingi dalykai: mokestis atitenka tinklui, o `value` lieka sutartyje, kol bus išmokėtas pardavėjui ar grąžintas pirkėjui.
