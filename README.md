@@ -12,6 +12,8 @@ Blokų grandinių technologijų 4-oji užduotis. Solidity išmanioji sutartis, v
 
 Pirkėjas ir pardavėjas vienas kitu nepasitiki: jei pirkėjas sumoka iš anksto, pardavėjas gali neišsiųsti prekės; jei pardavėjas išsiunčia pirma, pirkėjas gali nesumokėti. Sutartis veikia kaip neutrali trečioji šalis (escrow): laiko pirkėjo mokėjimą ir išmoka jį pardavėjui tik tada, kai pirkėjas patvirtina gavimą.
 
+Pavyzdyje parduodamas **telefonas** už 1 ETH (nustatoma diegiant: `Shop("Telefonas", 1 ETH)`), tačiau sutartis tinka bet kuriai vienai prekei.
+
 ## Dalyviai ir teisės
 
 | Dalyvis | Kas jis | Ką gali daryti |
@@ -55,12 +57,14 @@ Listed ──buy()──> Paid ──confirmOrder()──> Shipped ──markDel
 
 ## Sekų diagrama
 
-<img width="600" alt="seka" src="https://github.com/user-attachments/assets/c1d82bc9-9595-4961-8785-7a44b2d19c9d" />
+<img src="images/seka-v0.3.png" width="600">
 
 1. Pardavėjas įdiegia sutartį su preke ir kaina – būsena `Listed`.
 2. Pirkėjas iškviečia `buy()` ir kartu siunčia lygiai kainą; pinigai lieka sutartyje.
 3. **Atšaukimas:** kol pardavėjas nepatvirtino, pirkėjas gali `cancel()`; kaina priskiriama pirkėjui, ir jis ją atsiima `withdraw()`.
 4. **Sėkminga eiga:** pardavėjas `confirmOrder()` paskiria kurjerį, kurjeris `markDelivered()`, pirkėjas `confirmReceived()`; kaina priskiriama pardavėjui, ir jis ją atsiima `withdraw()`.
+5. **Neleistinas veiksmas:** jei kurjeris bando `confirmReceived()`, sutartis atmeta transakciją (`revert`), ir būsena nepasikeičia.
+6. **Terminas (v0.3):** jei pirkėjas per 3 dienas po pristatymo nepatvirtina gavimo, pardavėjas užbaigia užsakymą pats `completeAfterTimeout()`.
 
 ## Proceso taisyklės
 
@@ -213,7 +217,7 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 
 <img src="images/3.2-shipped.png" width="600">
 
-**4. Neleistinas veiksmas.** Kurjeris bando patvirtinti gavimą, bet sutartis tai atmeta, nes tai gali padaryti tik pirkėjas.
+**4. Neleistinas veiksmas.** Pardavėjas bando patvirtinti gavimą, bet sutartis tai atmeta, nes tai gali padaryti tik pirkėjas.
 
 <img src="images/4-error.png" width="600">
 
