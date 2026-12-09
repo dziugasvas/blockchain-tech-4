@@ -80,7 +80,7 @@ contract Shop {
 
     function completeAfterTimeout() external {
         require(msg.sender == seller, "Tik pardavejas gali uzbaigti po termino");
-        require(state == State.Delivered, "Preke dar nepristatyta");
+        require(state == State.Delivered, "Uzsakymas nelaukia pirkejo patvirtinimo");
         require(block.timestamp >= deliveredAt + CONFIRM_PERIOD, "Pirkejo patvirtinimo terminas dar nesibaige");
 
         state = State.Completed;

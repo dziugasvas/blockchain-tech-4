@@ -240,7 +240,7 @@ describe("Shop", function () {
       const { shop, seller } = await loadFixture(shippedFixture);
       await time.increase(PERIOD);
       await expect(shop.connect(seller).completeAfterTimeout())
-        .to.be.revertedWith("Preke dar nepristatyta");
+        .to.be.revertedWith("Uzsakymas nelaukia pirkejo patvirtinimo");
     });
 
     it("jei pirkejas jau patvirtino, pinigai nepriskiriami antra karta", async function () {
@@ -248,7 +248,7 @@ describe("Shop", function () {
       await shop.connect(buyer).confirmReceived();
       await time.increase(PERIOD);
       await expect(shop.connect(seller).completeAfterTimeout())
-        .to.be.revertedWith("Preke dar nepristatyta");
+        .to.be.revertedWith("Uzsakymas nelaukia pirkejo patvirtinimo");
       expect(await shop.pendingWithdrawals(seller.address)).to.equal(PRICE);
     });
   });
@@ -301,7 +301,7 @@ describe("Shop", function () {
     it("ginco metu pardavejas negali uzbaigti po termino", async function () {
       const { shop, seller } = await loadFixture(disputedFixture);
       await time.increase(PERIOD);
-      await expect(shop.connect(seller).completeAfterTimeout()).to.be.revertedWith("Preke dar nepristatyta");
+      await expect(shop.connect(seller).completeAfterTimeout()).to.be.revertedWith("Uzsakymas nelaukia pirkejo patvirtinimo");
     });
 
     it("arbitras grazina pinigus pirkejui", async function () {

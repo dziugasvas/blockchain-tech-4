@@ -34,7 +34,7 @@ function errorMessage(e) {
   const m = text.match(/reverted with reason string '([^']+)'/) || text.match(/execution reverted: ([^"\\]+)/);
   if (m) return "Sutartis atmetė: " + m[1];
   if (text.includes("insufficient funds")) return "Nepakanka ETH paskyroje.";
-  if (text.includes("nonce")) return "Nonce klaida: MetaMask'e išvalykite paskyros istoriją (Settings → Advanced → Clear activity tab data).";
+  if (text.includes("nonce")) return "Nonce klaida: MetaMask'e išvalykite paskyros istoriją (Settings → Developer tools → Delete activity and nonce data).";
   return e.shortMessage || e.message || "Nežinoma klaida";
 }
 
@@ -109,7 +109,7 @@ async function switchNetwork() {
 
 async function refresh() {
   if (!contract) return;
-    const [itemName, price, state, seller, buyer, courier, pending, balance, deliveredAt, period, block, arbiter] = await Promise.all([
+  const [itemName, price, state, seller, buyer, courier, pending, balance, deliveredAt, period, block, arbiter] = await Promise.all([
     contract.itemName(),
     contract.price(),
     contract.state(),
@@ -153,7 +153,7 @@ async function refresh() {
   $("role").className = "chip " + role[1];
 
   const allowed = {
-    buy: s === 0 && !same(account, seller),
+    buy: s === 0 && !same(account, seller) && !same(account, arbiter),
     confirmOrder: s === 1 && same(account, seller),
     cancel: s === 1 && same(account, buyer),
     markDelivered: s === 2 && same(account, courier),
@@ -169,7 +169,7 @@ async function refresh() {
     el.querySelector(".hint").textContent = ok ? "✓ galima dabar" : "dabar neleidžiama šiai paskyrai";
   });
 
-    if (s === 3 && !timeoutPassed) {
+  if (s === 3 && !timeoutPassed) {
     const until = new Date(deadline * 1000).toLocaleString("lt-LT");
     document.querySelector('[data-action="completeAfterTimeout"] .hint').textContent =
       "pirkėjo terminas baigsis " + until;
