@@ -5,7 +5,7 @@ Blokų grandinių technologijų 4-oji užduotis. Solidity išmanioji sutartis, v
 ## Versijos
 
 - **v0.1** – modelio aprašymas, sekų diagrama, sutartis, diegimas vietiniame tinkle ir testai.
-- **v0.2** – DApp (interneto sąsaja) su MetaMask, paleidimo instrukcijos, ekranvaizdžiai.
+- **v0.2** – DApp (interneto sąsaja) su MetaMask, paleidimo instrukcijos, ekrano nuotraukos.
 
 ## Problema
 
@@ -52,12 +52,13 @@ Listed ──buy()──> Paid ──confirmOrder()──> Shipped ──markDel
 
 ## Sekų diagrama
 
-<img width="2360" height="2496" alt="seka" src="https://github.com/user-attachments/assets/c1d82bc9-9595-4961-8785-7a44b2d19c9d" />
+<img src="images/seka-v0.2.png" width="600">
 
 1. Pardavėjas įdiegia sutartį su preke ir kaina – būsena `Listed`.
 2. Pirkėjas iškviečia `buy()` ir kartu siunčia lygiai kainą; pinigai lieka sutartyje.
 3. **Atšaukimas:** kol pardavėjas nepatvirtino, pirkėjas gali `cancel()`; kaina priskiriama pirkėjui, ir jis ją atsiima `withdraw()`.
 4. **Sėkminga eiga:** pardavėjas `confirmOrder()` paskiria kurjerį, kurjeris `markDelivered()`, pirkėjas `confirmReceived()`; kaina priskiriama pardavėjui, ir jis ją atsiima `withdraw()`.
+5. **Neleistinas veiksmas:** jei kurjeris bando `confirmReceived()`, sutartis atmeta transakciją (`revert`), ir būsena nepasikeičia.
 
 ## Proceso taisyklės
 
@@ -135,7 +136,7 @@ Diegimo skriptas (`scripts/deploy.js`) po diegimo įrašo sutarties **adresą**,
 2. Importuokite tris paskyras: privatūs raktai matomi `npx hardhat node` išvestyje (Account #0, #1, #2). Tai vieši Hardhat testiniai raktai – juos naudoti galima **tik vietiniame tinkle**. Repozitorijoje jie nesaugomi.
 3. Sąsajoje paspauskite **Prisijungti su MetaMask** / **Keisti paskyras** ir pažymėkite visas tris paskyras. Perjungus paskyrą MetaMask'e, sąsaja atsinaujina pati.
 
-Jei paleidus tinklą iš naujo MetaMask rodo *nonce* klaidą: **Settings → Advanced → Clear activity tab data**.
+Jei paleidus tinklą iš naujo MetaMask rodo *nonce* klaidą: **Settings → Developer tools → Delete activity and nonce data**.
 
 ## DApp (sąsaja)
 
@@ -192,7 +193,7 @@ Neleistini mygtukai **neslepiami**: taip galima pademonstruoti, kad neleistiną 
 
 <img src="images/3.2-shipped.png" width="600">
 
-**4. Neleistinas veiksmas.** Kurjeris bando patvirtinti gavimą, bet sutartis tai atmeta, nes tai gali padaryti tik pirkėjas.
+**4. Neleistinas veiksmas.** Pardavėjas bando patvirtinti gavimą, bet sutartis tai atmeta, nes tai gali padaryti tik pirkėjas.
 
 <img src="images/4-error.png" width="600">
 
