@@ -6,10 +6,10 @@ describe("Shop", function () {
   const PRICE = ethers.parseEther("1");
 
   async function deployFixture() {
-    const [seller, buyer, courier, stranger] = await ethers.getSigners();
+    const [seller, buyer, courier, arbiter, stranger] = await ethers.getSigners();
     const Shop = await ethers.getContractFactory("Shop");
-    const shop = await Shop.deploy("Telefonas", PRICE);
-    return { shop, seller, buyer, courier, stranger };
+    const shop = await Shop.deploy("Telefonas", PRICE, arbiter.address);
+    return { shop, seller, buyer, courier, arbiter, stranger };
   }
 
   async function paidFixture() {
@@ -41,7 +41,7 @@ describe("Shop", function () {
 
     it("neleidzia kainos 0", async function () {
       const Shop = await ethers.getContractFactory("Shop");
-      await expect(Shop.deploy("Telefonas", 0)).to.be.revertedWith("Kaina turi buti didesne uz 0");
+      await expect(Shop.deploy("Telefonas", 0, ethers.Wallet.createRandom().address)).to.be.revertedWith("Kaina turi buti didesne uz 0");
     });
   });
 
@@ -250,6 +250,85 @@ describe("Shop", function () {
       await expect(shop.connect(seller).completeAfterTimeout())
         .to.be.revertedWith("Preke dar nepristatyta");
       expect(await shop.pendingWithdrawals(seller.address)).to.equal(PRICE);
+    });
+  });
+
+  describe("Gincas ir arbitras (ispletimas)", function () {
+    const PERIOD = 3 * 24 * 60 * 60;
+
+    async function disputedFixture() {
+      const f = await deliveredFixture();
+      await f.shop.connect(f.buyer).openDispute();
+      return f;
+    }
+
+    it("arbitras nustatomas diegiant, netinkamas adresas atmetamas", async function () {
+      const { shop, seller, arbiter } = await loadFixture(deployFixture);
+      expect(await shop.arbiter()).to.equal(arbiter.address);
+      const Shop = await ethers.getContractFactory("Shop");
+      await expect(Shop.deploy("Telefonas", PRICE, ethers.ZeroAddress)).to.be.revertedWith("Netinkamas arbitro adresas");
+      await expect(Shop.deploy("Telefonas", PRICE, seller.address)).to.be.revertedWith("Netinkamas arbitro adresas");
+    });
+
+    it("arbitras negali buti pirkejas ar kurjeris", async function () {
+      const { shop, seller, buyer, arbiter } = await loadFixture(deployFixture);
+      await expect(shop.connect(arbiter).buy({ value: PRICE })).to.be.revertedWith("Arbitras negali pirkti");
+      await shop.connect(buyer).buy({ value: PRICE });
+      await expect(shop.connect(seller).confirmOrder(arbiter.address)).to.be.revertedWith("Kurjeris turi buti kitas asmuo");
+    });
+
+    it("pirkejas atidaro ginca po pristatymo", async function () {
+      const { shop, buyer } = await loadFixture(deliveredFixture);
+      await expect(shop.connect(buyer).openDispute()).to.emit(shop, "DisputeOpened").withArgs(buyer.address);
+      expect(await shop.state()).to.equal(6);
+    });
+
+    it("tik pirkejas ir tik pristatymo busenoje gali atidaryti ginca", async function () {
+      const { shop, seller, courier, buyer } = await loadFixture(deliveredFixture);
+      for (const who of [seller, courier]) {
+        await expect(shop.connect(who).openDispute()).to.be.revertedWith("Tik pirkejas gali atidaryti ginca");
+      }
+      const f = await loadFixture(shippedFixture);
+      await expect(f.shop.connect(f.buyer).openDispute()).to.be.revertedWith("Preke dar nepristatyta");
+    });
+
+    it("pasibaigus terminui gincas nebeatidaromas", async function () {
+      const { shop, buyer } = await loadFixture(deliveredFixture);
+      await time.increase(PERIOD);
+      await expect(shop.connect(buyer).openDispute()).to.be.revertedWith("Ginco terminas pasibaige");
+    });
+
+    it("ginco metu pardavejas negali uzbaigti po termino", async function () {
+      const { shop, seller } = await loadFixture(disputedFixture);
+      await time.increase(PERIOD);
+      await expect(shop.connect(seller).completeAfterTimeout()).to.be.revertedWith("Preke dar nepristatyta");
+    });
+
+    it("arbitras grazina pinigus pirkejui", async function () {
+      const { shop, buyer, seller, arbiter } = await loadFixture(disputedFixture);
+      await expect(shop.connect(arbiter).resolveDispute(true))
+        .to.emit(shop, "DisputeResolved").withArgs(buyer.address, PRICE);
+      expect(await shop.state()).to.equal(7);
+      expect(await shop.pendingWithdrawals(seller.address)).to.equal(0);
+      await expect(shop.connect(buyer).withdraw()).to.changeEtherBalances([buyer, shop], [PRICE, -PRICE]);
+    });
+
+    it("arbitras ismoka pardavejui", async function () {
+      const { shop, seller, buyer, arbiter } = await loadFixture(disputedFixture);
+      await expect(shop.connect(arbiter).resolveDispute(false))
+        .to.emit(shop, "DisputeResolved").withArgs(seller.address, PRICE);
+      expect(await shop.state()).to.equal(4);
+      expect(await shop.pendingWithdrawals(buyer.address)).to.equal(0);
+      await expect(shop.connect(seller).withdraw()).to.changeEtherBalances([seller, shop], [PRICE, -PRICE]);
+    });
+
+    it("tik arbitras sprendzia ir tik viena karta", async function () {
+      const { shop, seller, buyer, arbiter } = await loadFixture(disputedFixture);
+      for (const who of [seller, buyer]) {
+        await expect(shop.connect(who).resolveDispute(true)).to.be.revertedWith("Tik arbitras gali spresti ginca");
+      }
+      await shop.connect(arbiter).resolveDispute(true);
+      await expect(shop.connect(arbiter).resolveDispute(false)).to.be.revertedWith("Gincas neatidarytas");
     });
   });
 });
